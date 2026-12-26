@@ -7,7 +7,28 @@ export async function getDashboard(req, res, next) {
       include: { instrument: true },
     });
 
-    const totalTeachers = await prisma.teacher.count({ where: { isActive: true } });
+    const teachersList = await prisma.teacher.findMany({ where: { isActive: true } });
+    const totalTeachers = teachersList.length;
+
+    const employmentStatusCounts = {};
+    teachersList.forEach(t => {
+      const status = t.employmentStatus || 'Lainnya';
+      employmentStatusCounts[status] = (employmentStatusCounts[status] || 0) + 1;
+    });
+
+    const recentAuditLogs = await prisma.auditLog.findMany({
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: { name: true, username: true },
+        },
+      },
+    });
+
+    const rawSettings = await prisma.setting.findMany();
+    const schoolSettings = {};
+    rawSettings.forEach(s => { schoolSettings[s.key] = s.value; });
 
     let assessmentStats = {
       belum: 0,
@@ -18,7 +39,6 @@ export async function getDashboard(req, res, next) {
     let scoreStats = null;
 
     if (activePeriod) {
-      const teachers = await prisma.teacher.findMany({ where: { isActive: true } });
       const assessments = await prisma.assessment.findMany({
         where: { periodId: activePeriod.id },
       });
@@ -28,7 +48,7 @@ export async function getDashboard(req, res, next) {
       let finalScoresList = [];
       let predicatesCount = { 'Sangat Baik': 0, 'Baik': 0, 'Cukup': 0, 'Kurang': 0 };
 
-      for (const t of teachers) {
+      for (const t of teachersList) {
         const assessment = assessmentMap.get(t.id);
         if (!assessment) {
           assessmentStats.belum++;
@@ -65,6 +85,9 @@ export async function getDashboard(req, res, next) {
       totalTeachers,
       assessmentStats,
       scoreStats, // will be null if admin without principal role
+      employmentStatusCounts,
+      recentAuditLogs,
+      schoolSettings,
     });
   } catch (err) {
     next(err);

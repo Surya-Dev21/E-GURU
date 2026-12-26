@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import api from '../lib/api';
 import Modal from '../components/Modal';
+import AlertDialog from '../components/AlertDialog';
 
 const teacherSchema = z.object({
   name: z.string().trim().min(1, 'Nama lengkap wajib diisi.'),
@@ -62,6 +63,7 @@ export default function TeachersPage() {
   const [showImport, setShowImport] = useState(false);
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const showToast = useCallback((type, message) => {
     setToast({ type, message });
@@ -147,12 +149,17 @@ export default function TeachersPage() {
     }
   };
 
-  const handleDelete = async (t) => {
-    if (!window.confirm(`Hapus guru ${t.name}?`)) return;
+  const handleDeleteClick = (t) => {
+    setDeleteTarget(t);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
     setError('');
     try {
-      await api.delete(`/teachers/${t.id}`);
-      showToast('success', `Guru "${t.name}" berhasil dihapus.`);
+      await api.delete(`/teachers/${deleteTarget.id}`);
+      showToast('success', `Guru "${deleteTarget.name}" berhasil dihapus.`);
+      setDeleteTarget(null);
       await load();
     } catch (err) {
       const msg = err.response?.data?.error?.message || 'Gagal menghapus guru.';
@@ -514,7 +521,7 @@ export default function TeachersPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleDelete(t)}
+                          onClick={() => handleDeleteClick(t)}
                           className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-status-danger transition-colors hover:bg-red-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -568,7 +575,7 @@ export default function TeachersPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDelete(t)}
+                    onClick={() => handleDeleteClick(t)}
                     className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 text-sm font-semibold text-status-danger hover:bg-red-50"
                   >
                     <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -694,6 +701,19 @@ export default function TeachersPage() {
               </div>
             </form>
       </Modal>
+
+      {/* AlertDialog Konfirmasi Hapus Guru */}
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        variant="danger"
+        title="Hapus Guru?"
+        message={`Tindakan ini akan menghapus data guru "${deleteTarget?.name}" beserta riwayat terkait secara permanen.`}
+        showCancel={true}
+        cancelText="Batal"
+        confirmText="Ya, Hapus"
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

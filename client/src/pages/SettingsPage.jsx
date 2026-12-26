@@ -340,7 +340,7 @@ export default function SettingsPage() {
             ) : (
               <Save className="h-4 w-4" aria-hidden="true" />
             )}
-            {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}
+            {savingSettings ? 'Menyimpan...' : 'Simpan'}
           </button>
         </div>
       </form>

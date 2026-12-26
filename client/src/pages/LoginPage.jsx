@@ -202,10 +202,10 @@ export default function LoginPage() {
           {/* Kartu Form */}
           <div className="rounded-xl border border-surface-border bg-surface p-6 shadow-sm sm:p-8">
             <div className="mb-6">
-              <h1 className="text-2xl font-bold tracking-tight text-content-main">
+              <h1 className="text-2xl font-bold tracking-tight text-content-main text-center">
                 Selamat Datang
               </h1>
-              <p className="mt-1.5 text-sm leading-6 text-content-muted">
+              <p className="mt-1.5 text-sm leading-6 text-content-muted align-center text-center">
                 Masuk menggunakan akun Anda untuk mengakses sistem penilaian.
               </p>
             </div>
