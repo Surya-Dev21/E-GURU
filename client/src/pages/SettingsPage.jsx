@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../lib/api';
+import Modal from '../components/Modal';
 
 function SettingsSkeleton() {
   return (
@@ -482,29 +483,13 @@ export default function SettingsPage() {
       </section>
 
       {/* Modal Tambah / Ubah Akun */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="user-modal-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-surface-border bg-surface p-6 shadow-xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h2 id="user-modal-title" className="text-lg font-semibold text-content-main">
-                {editingUser ? 'Ubah Akun Pengguna' : 'Tambah Akun Baru'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                disabled={savingUser}
-                aria-label="Tutup modal"
-                className="rounded-lg p-1.5 text-content-muted hover:bg-surface-muted"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editingUser ? 'Ubah Akun Pengguna' : 'Tambah Akun Baru'}
+        titleId="user-modal-title"
+        closeDisabled={savingUser}
+      >
             {userFormError && (
               <div
                 role="alert"
@@ -623,9 +608,7 @@ export default function SettingsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

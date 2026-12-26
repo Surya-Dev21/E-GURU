@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../lib/api';
+import Modal from '../components/Modal';
 
 const periodSchema = z.object({
   schoolYear: z
@@ -448,29 +449,13 @@ export default function PeriodsPage() {
       )}
 
       {/* Modal Buat Periode Baru */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="create-period-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-surface-border bg-surface p-6 shadow-xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h2 id="create-period-title" className="text-lg font-semibold text-content-main">
-                Buat Periode Baru
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                disabled={submitting}
-                aria-label="Tutup modal"
-                className="rounded-lg p-1.5 text-content-muted hover:bg-surface-muted"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title="Buat Periode Baru"
+        titleId="create-period-title"
+        closeDisabled={submitting}
+      >
             <form onSubmit={handleCreate} noValidate className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-content-main">
@@ -563,19 +548,17 @@ export default function PeriodsPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
 
       {/* Modal Konfirmasi Buka / Tutup Periode */}
-      {confirmAction && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-period-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-surface-border bg-surface p-6 shadow-xl space-y-4">
+      <Modal
+        open={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        titleId="confirm-period-title"
+        className="space-y-4"
+      >
+        {confirmAction && (
+          <>
             <div className="flex items-start gap-3">
               <span
                 className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
@@ -622,9 +605,9 @@ export default function PeriodsPage() {
                 {confirmAction.newStatus === 'open' ? 'Ya, Buka Periode' : 'Ya, Tutup Periode'}
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </Modal>
     </div>
   );
 }

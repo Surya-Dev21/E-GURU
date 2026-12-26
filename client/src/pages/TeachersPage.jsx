@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../lib/api';
+import Modal from '../components/Modal';
 
 const teacherSchema = z.object({
   name: z.string().trim().min(1, 'Nama lengkap wajib diisi.'),
@@ -581,30 +582,14 @@ export default function TeachersPage() {
       )}
 
       {/* Modal Tambah / Ubah Guru */}
-      {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="teacher-modal-title"
-        >
-          <div className="w-full max-w-md rounded-xl border border-surface-border bg-surface p-6 shadow-xl">
-            <div className="mb-5 flex items-center justify-between">
-              <h2 id="teacher-modal-title" className="text-lg font-semibold text-content-main">
-                {editing ? 'Ubah Data Guru' : 'Tambah Guru'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                disabled={submitting}
-                aria-label="Tutup modal"
-                className="rounded-lg p-1.5 text-content-muted hover:bg-surface-muted"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
+      <Modal
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        title={editing ? 'Ubah Data Guru' : 'Tambah Guru'}
+        titleId="teacher-modal-title"
+        closeDisabled={submitting}
+      >
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-content-main">
                   Nama Lengkap
@@ -708,9 +693,7 @@ export default function TeachersPage() {
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }

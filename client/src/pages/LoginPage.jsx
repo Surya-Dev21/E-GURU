@@ -11,7 +11,6 @@ import {
   Info,
   Loader2,
   Lock,
-  ShieldCheck,
   User,
   X,
 } from 'lucide-react';

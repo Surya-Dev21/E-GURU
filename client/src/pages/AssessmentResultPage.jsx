@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../lib/api';
+import Modal from '../components/Modal';
 
 const PREDICATE_STYLES = {
   'Sangat Baik': 'border-green-200 bg-green-50 text-green-700',
@@ -413,17 +414,13 @@ export default function AssessmentResultPage() {
       </section>
 
       {/* Modal Buka Kembali Penilaian */}
-      {showReopen && isFinal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 backdrop-blur-[1px]"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="reopen-modal-title"
-        >
-          <form
-            onSubmit={handleReopen}
-            className="w-full max-w-md rounded-xl border border-surface-border bg-surface p-6 shadow-xl space-y-4"
-          >
+      <Modal
+        open={showReopen && isFinal}
+        onClose={() => setShowReopen(false)}
+        titleId="reopen-modal-title"
+        closeDisabled={reopening}
+      >
+          <form onSubmit={handleReopen} className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-status-warning">
@@ -496,8 +493,7 @@ export default function AssessmentResultPage() {
               </button>
             </div>
           </form>
-        </div>
-      )}
+      </Modal>
     </div>
   );
 }
