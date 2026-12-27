@@ -57,6 +57,7 @@ export default function AssessmentResultPage() {
   const [reopenError, setReopenError] = useState('');
   const [showReopen, setShowReopen] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [reopening, setReopening] = useState(false);
 
   useEffect(() => {
@@ -98,6 +99,28 @@ export default function AssessmentResultPage() {
       setError(err.response?.data?.error?.message || 'Gagal mengunduh laporan DOCX.');
     } finally {
       setDownloading(false);
+    }
+  };
+
+  const handleDownloadExcel = async () => {
+    setDownloadingExcel(true);
+    setError('');
+    try {
+      const res = await api.get(`/assessments/${assessment.id}/report-excel`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      const disp = res.headers['content-disposition'] || '';
+      const match = disp.match(/filename="?([^"]+)"?/);
+      link.setAttribute('download', match ? match[1] : 'Laporan_Penilaian.xlsx');
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err.response?.data?.error?.message || 'Gagal mengunduh laporan Excel.');
+    } finally {
+      setDownloadingExcel(false);
     }
   };
 
@@ -175,7 +198,12 @@ export default function AssessmentResultPage() {
               <p className="mt-0.5 text-sm text-content-muted">
                 {assessment.teacher?.subject} · {assessment.teacher?.employeeNumber || 'Tanpa NIP/NIY'} ·{' '}
                 <span className="font-medium text-primary">
-                  {assessment.period?.schoolYear} ({assessment.period?.semester})
+                  {assessment.period?.schoolYear} (
+                  {new Date(assessment.period?.date).toLocaleDateString('id-ID', {
+                    day: 'numeric',
+                    month: 'long',
+                    year: 'numeric',
+                  })})
                 </span>
               </p>
             </div>
@@ -195,6 +223,19 @@ export default function AssessmentResultPage() {
                   <Download className="h-4 w-4" aria-hidden="true" />
                 )}
                 {downloading ? 'Mengunduh...' : 'Unduh DOCX'}
+              </button>
+              <button
+                type="button"
+                disabled={downloadingExcel}
+                onClick={handleDownloadExcel}
+                className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg border border-surface-border bg-surface px-4 text-sm font-semibold text-content-main transition-colors duration-200 hover:bg-surface-muted disabled:opacity-60"
+              >
+                {downloadingExcel ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Download className="h-4 w-4" aria-hidden="true" />
+                )}
+                {downloadingExcel ? 'Mengunduh...' : 'Unduh Excel'}
               </button>
               <button
                 type="button"

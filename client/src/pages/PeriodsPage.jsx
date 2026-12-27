@@ -6,6 +6,7 @@ import {
   CalendarRange,
   CheckCircle2,
   Clock,
+  Download,
   FileSpreadsheet,
   Loader2,
   Lock,
@@ -21,7 +22,7 @@ const periodSchema = z.object({
     .string()
     .trim()
     .regex(/^\d{4}\/\d{4}$/, 'Gunakan format tahun ajaran YYYY/YYYY (contoh: 2026/2027).'),
-  semester: z.enum(['Ganjil', 'Genap']),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal penilaian wajib diisi.'),
   instrumentId: z.coerce.number().min(1, 'Instrumen penilaian wajib dipilih.'),
   status: z.enum(['draft', 'open', 'closed']).default('draft'),
 });
@@ -81,7 +82,7 @@ export default function PeriodsPage() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [form, setForm] = useState({
     schoolYear: '2026/2027',
-    semester: 'Ganjil',
+    date: new Date().toISOString().split('T')[0],
     instrumentId: '',
     status: 'draft',
   });
@@ -131,7 +132,7 @@ export default function PeriodsPage() {
     const activeInst = instruments.find((i) => i.status === 'active') || instruments[0];
     setForm({
       schoolYear: '2026/2027',
-      semester: 'Ganjil',
+      date: new Date().toISOString().split('T')[0],
       instrumentId: activeInst?.id || '',
       status: 'draft',
     });
@@ -160,7 +161,7 @@ export default function PeriodsPage() {
     try {
       await api.post('/periods', parsed.data);
       setModalOpen(false);
-      showToast('success', `Periode ${parsed.data.schoolYear} (${parsed.data.semester}) berhasil dibuat.`);
+      showToast('success', `Periode ${parsed.data.schoolYear} (${parsed.data.date}) berhasil dibuat.`);
       await load();
     } catch (err) {
       setError(err.response?.data?.error?.message || 'Gagal membuat periode.');
@@ -178,13 +179,13 @@ export default function PeriodsPage() {
     try {
       await api.put(`/periods/${period.id}`, {
         schoolYear: period.schoolYear,
-        semester: period.semester,
+        date: new Date(period.date).toISOString().split('T')[0],
         instrumentId: period.instrumentId,
         status: newStatus,
       });
       showToast(
         'success',
-        `Periode ${period.schoolYear} (${period.semester}) kini berstatus ${
+        `Periode ${period.schoolYear} kini berstatus ${
           STATUS_META[newStatus]?.label || newStatus
         }.`
       );
@@ -195,6 +196,24 @@ export default function PeriodsPage() {
       showToast('error', msg);
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleDownloadRecap = async (period) => {
+    try {
+      const res = await api.get(`/periods/${period.id}/recap-excel`, { responseType: 'blob' });
+      const url = window.URL.createObjectURL(new Blob([res.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      const disp = res.headers['content-disposition'] || '';
+      const match = disp.match(/filename="?([^"]+)"?/);
+      link.setAttribute('download', match ? match[1] : `Rekap_Penilaian_${period.id}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      showToast('error', err.response?.data?.error?.message || 'Gagal mengunduh rekap Excel.');
     }
   };
 
@@ -236,7 +255,7 @@ export default function PeriodsPage() {
             Periode Penilaian
           </h1>
           <p className="mt-1 text-sm text-content-muted">
-            Kelola tahun ajaran, semester, serta status pembukaan dan penutupan penilaian.
+            Kelola tahun ajaran, tanggal penilaian, serta status pembukaan dan penutupan penilaian.
           </p>
         </div>
         <button
@@ -391,7 +410,12 @@ export default function PeriodsPage() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="text-base font-semibold text-content-main">
-                        {p.schoolYear} — Semester {p.semester}
+                        {p.schoolYear} —{' '}
+                        {new Date(p.date).toLocaleDateString('id-ID', {
+                          day: 'numeric',
+                          month: 'long',
+                          year: 'numeric',
+                        })}
                       </p>
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
@@ -410,7 +434,15 @@ export default function PeriodsPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadRecap(p)}
+                    className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg border border-surface-border bg-surface px-4 text-sm font-semibold text-content-main transition-colors duration-200 hover:bg-surface-muted"
+                  >
+                    <Download className="h-4 w-4" aria-hidden="true" />
+                    Unduh Rekap Excel
+                  </button>
                   {p.status !== 'open' && (
                     <button
                       type="button"
@@ -485,16 +517,28 @@ export default function PeriodsPage() {
 
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  Semester
+                  Tanggal Penilaian
                 </label>
-                <select
-                  value={form.semester}
-                  onChange={(e) => setForm({ ...form, semester: e.target.value })}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm text-content-main focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-                >
-                  <option value="Ganjil">Ganjil</option>
-                  <option value="Genap">Genap</option>
-                </select>
+                <input
+                  type="date"
+                  value={form.date}
+                  onChange={(e) => {
+                    setForm({ ...form, date: e.target.value });
+                    if (fieldErrors.date) {
+                      setFieldErrors((prev) => ({ ...prev, date: undefined }));
+                    }
+                  }}
+                  className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main focus:outline-none focus:ring-2 ${
+                    fieldErrors.date
+                      ? 'border-status-danger focus:ring-status-danger/15'
+                      : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
+                  }`}
+                />
+                {fieldErrors.date && (
+                  <p className="mt-1 text-xs font-medium text-status-danger">
+                    {fieldErrors.date}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -579,8 +623,8 @@ export default function PeriodsPage() {
                 </h2>
                 <p className="mt-1 text-sm text-content-muted">
                   {confirmAction.newStatus === 'open'
-                    ? `Periode ${confirmAction.period.schoolYear} — Semester ${confirmAction.period.semester} akan dibuka sehingga Kepala Sekolah dapat mengisi dan memfinalisasi penilaian.`
-                    : `Periode ${confirmAction.period.schoolYear} — Semester ${confirmAction.period.semester} akan ditutup dan menolak seluruh perubahan atau pembuatan nilai baru.`}
+                    ? `Periode ${confirmAction.period.schoolYear} akan dibuka sehingga Kepala Sekolah dapat mengisi dan memfinalisasi penilaian.`
+                    : `Periode ${confirmAction.period.schoolYear} akan ditutup dan menolak seluruh perubahan atau pembuatan nilai baru.`}
                 </p>
               </div>
             </div>

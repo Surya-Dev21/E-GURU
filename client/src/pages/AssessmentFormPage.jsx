@@ -413,7 +413,7 @@ export default function AssessmentFormPage() {
               <p className="mt-0.5 text-sm text-content-muted">
                 {teacher.subject} · {teacher.employeeNumber || 'Tanpa NIP/NIY'} ·{' '}
                 <span className="font-medium text-primary">
-                  {period.schoolYear} ({period.semester})
+                  {period.schoolYear} ({new Date(period.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })})
                 </span>
               </p>
             </div>

@@ -4,7 +4,7 @@ import { getDashboard } from '../controllers/dashboardController.js';
 import { getTeachers, createTeacher, updateTeacher, deleteTeacher, importTeachers } from '../controllers/teacherController.js';
 import { getPeriods, createPeriod, updatePeriod } from '../controllers/periodController.js';
 import { getInstruments, createInstrument, updateInstrument } from '../controllers/instrumentController.js';
-import { getAssessments, getAssessmentDetail, upsertAssessment, finalizeAssessment, reopenAssessment, getReportDocx } from '../controllers/assessmentController.js';
+import { getAssessments, getAssessmentDetail, upsertAssessment, finalizeAssessment, reopenAssessment, getReportDocx, getReportExcel, getRecapExcel } from '../controllers/assessmentController.js';
 import { getSettings, updateSettings } from '../controllers/settingController.js';
 import { getUsers, createUser, updateUser } from '../controllers/userController.js';
 
@@ -54,6 +54,8 @@ router.put('/assessments/:periodId/:teacherId', authenticateToken, requirePrinci
 router.post('/assessments/:id/finalize', authenticateToken, requirePrincipal, finalizeAssessment);
 router.post('/assessments/:id/reopen', authenticateToken, requirePrincipal, validate(reopenAssessmentSchema), reopenAssessment);
 router.get('/assessments/:id/report', authenticateToken, requirePrincipal, getReportDocx);
+router.get('/assessments/:id/report-excel', authenticateToken, requirePrincipal, getReportExcel);
+router.get('/periods/:periodId/recap-excel', authenticateToken, requirePrincipal, getRecapExcel);
 
 // Settings (Admin)
 router.get('/settings', authenticateToken, requireAdmin, getSettings);

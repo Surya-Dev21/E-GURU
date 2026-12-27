@@ -7,7 +7,6 @@ import {
   Check,
   Eye,
   EyeOff,
-  GraduationCap,
   Info,
   Loader2,
   Lock,
@@ -41,12 +40,11 @@ const HIGHLIGHTS = [
 
 function BrandMark({ className = '' }) {
   return (
-    <span
-      className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg ${className}`}
-      aria-hidden="true"
-    >
-      <GraduationCap className="h-6 w-6" strokeWidth={1.8} />
-    </span>
+    <img
+      src="/images/smk.png"
+      alt="Logo SMK Pembangunan Bandung Barat"
+      className={`h-11 w-11 shrink-0 object-contain ${className}`}
+    />
   );
 }
 
@@ -141,7 +139,7 @@ export default function LoginPage() {
 
         {/* Logo Atas */}
         <div className="relative z-10 flex items-center gap-3">
-          <BrandMark className="border border-white/20 bg-white/10" />
+          <BrandMark />
           <div>
             <p className="text-lg font-semibold leading-6 tracking-wide">E-GURU</p>
             <p className="text-xs text-blue-100">Penilaian Kinerja Guru SMK Pembangunan Bandung Barat</p>
@@ -192,7 +190,7 @@ export default function LoginPage() {
         <div className="w-full max-w-[440px]">
           {/* Header Mobile Only */}
           <div className="mb-8 flex flex-col items-center text-center lg:hidden">
-            <BrandMark className="mb-3 bg-primary text-white shadow-sm" />
+            <BrandMark className="mb-3" />
             <p className="text-xl font-semibold text-primary">E-GURU</p>
             <p className="mt-1 text-sm text-content-muted">
               Aplikasi Penilaian Kinerja Guru

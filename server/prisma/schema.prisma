@@ -79,7 +79,7 @@ model Indicator {
 model Period {
   id           Int          @id @default(autoincrement())
   schoolYear   String       @map("school_year")
-  semester     String       // Ganjil / Genap
+  date         DateTime     @db.Date @map("date")
   instrumentId Int          @map("instrument_id")
   status       String       @default("draft") // draft, open, closed
   createdAt    DateTime     @default(now()) @map("created_at")

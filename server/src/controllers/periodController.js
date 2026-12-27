@@ -15,9 +15,8 @@ export async function getPeriods(req, res, next) {
 
 export async function createPeriod(req, res, next) {
   try {
-    const { schoolYear, semester, instrumentId, status } = req.body;
+    const { schoolYear, date, instrumentId, status } = req.body;
 
-    // If setting status to 'open', ensure no other period is open
     if (status === 'open') {
       await prisma.period.updateMany({
         where: { status: 'open' },
@@ -28,7 +27,7 @@ export async function createPeriod(req, res, next) {
     const period = await prisma.period.create({
       data: {
         schoolYear,
-        semester,
+        date: new Date(date),
         instrumentId,
         status: status || 'draft',
       },
@@ -50,7 +49,7 @@ export async function createPeriod(req, res, next) {
 export async function updatePeriod(req, res, next) {
   try {
     const id = Number(req.params.id);
-    const { schoolYear, semester, instrumentId, status } = req.body;
+    const { schoolYear, date, instrumentId, status } = req.body;
 
     if (status === 'open') {
       await prisma.period.updateMany({
@@ -63,7 +62,7 @@ export async function updatePeriod(req, res, next) {
       where: { id },
       data: {
         schoolYear,
-        semester,
+        date: new Date(date),
         instrumentId,
         status,
       },

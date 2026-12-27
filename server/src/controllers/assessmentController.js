@@ -2,6 +2,7 @@ import prisma from '../config/db.js';
 import { calculateScores } from '../services/scoreCalculator.js';
 import { logAudit } from '../services/auditService.js';
 import { generateAssessmentReport } from '../services/reportService.js';
+import { generateIndividualAssessmentExcel, generateRecapExcel } from '../services/excelService.js';
 
 export async function getAssessments(req, res, next) {
   try {
@@ -318,6 +319,58 @@ export async function getReportDocx(req, res, next) {
     res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     res.send(buffer);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getReportExcel(req, res, next) {
+  try {
+    const id = Number(req.params.id);
+    const assessment = await prisma.assessment.findUnique({ where: { id } });
+
+    if (!assessment || assessment.status !== 'final') {
+      return res.status(400).json({ error: { code: 'NOT_FINAL', message: 'Laporan hanya dapat diunduh untuk penilaian yang berstatus final.' } });
+    }
+
+    const { buffer, filename } = await generateIndividualAssessmentExcel(id);
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'DOWNLOAD_REPORT',
+      subjectType: 'Assessment',
+      subjectId: id,
+    });
+
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(Buffer.from(buffer));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getRecapExcel(req, res, next) {
+  try {
+    const periodId = Number(req.params.periodId);
+    const period = await prisma.period.findUnique({ where: { id: periodId } });
+
+    if (!period) {
+      return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Periode tidak ditemukan.' } });
+    }
+
+    const { buffer, filename } = await generateRecapExcel(periodId);
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'DOWNLOAD_RECAP',
+      subjectType: 'Period',
+      subjectId: periodId,
+    });
+
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(Buffer.from(buffer));
   } catch (err) {
     next(err);
   }

@@ -4,9 +4,31 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('Seeding database...');
+  const force = process.argv.includes('--force') || process.env.SEED_FORCE === 'true';
 
-  // Clean existing data in correct order
+  const [userCount, settingCount, teacherCount, assessmentCount] = await Promise.all([
+    prisma.user.count(),
+    prisma.setting.count(),
+    prisma.teacher.count(),
+    prisma.assessment.count(),
+  ]);
+
+  const hasData = userCount > 0 || settingCount > 0 || teacherCount > 0 || assessmentCount > 0;
+
+  if (hasData && !force) {
+    console.error(
+      'Seed dibatalkan: database sudah berisi data.\n' +
+        `Ditemukan: ${userCount} user, ${settingCount} pengaturan, ${teacherCount} guru, ${assessmentCount} penilaian.\n` +
+        'Seed ini akan MENGHAPUS semua data. Jika benar-benar ingin reset total, jalankan ulang dengan:\n' +
+        '  node prisma/seed.js --force\n' +
+        'atau set SEED_FORCE=true (hanya untuk database lokal/dev kosong).'
+    );
+    process.exit(1);
+  }
+
+  console.log(force ? 'Seeding database (FORCE: reset total)...' : 'Seeding database (database kosong)...');
+
+  // Clean existing data in correct order (hanya saat DB kosong atau --force)
   await prisma.auditLog.deleteMany();
   await prisma.refreshToken.deleteMany();
   await prisma.assessmentScore.deleteMany();
@@ -68,7 +90,7 @@ async function main() {
 
   // 36 Teachers (fake data)
   const subjects = ['Matematika', 'Bahasa Indonesia', 'Bahasa Inggris', 'Fisika', 'Kimia', 'Biologi', 'Sejarah', 'Ekonomi', 'Geografi', 'Seni Budaya', 'PJOK', 'Pendidikan Agama'];
-  const statuses = ['PNS', 'Yayasan', 'GTT'];
+  const statuses = ['ASN', 'Non-ASN'];
   
   const teacherList = [];
   for (let i = 1; i <= 36; i++) {
@@ -164,8 +186,8 @@ async function main() {
   // Active Period
   await prisma.period.create({
     data: {
-      schoolYear: '2024/2025',
-      semester: 'Ganjil',
+      schoolYear: '2026/2027',
+      date: new Date('2026-03-30'),
       instrumentId: instrument.id,
       status: 'open',
     },

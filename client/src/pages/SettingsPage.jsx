@@ -213,7 +213,7 @@ export default function SettingsPage() {
           Pengaturan & Akun
         </h1>
         <p className="mt-1 text-sm text-content-muted">
-          Kelola identitas sekolah, penanda tangan laporan DOCX, dan akun pengguna aplikasi.
+          Kelola identitas sekolah, dan akun pengguna aplikasi.
         </p>
       </header>
 

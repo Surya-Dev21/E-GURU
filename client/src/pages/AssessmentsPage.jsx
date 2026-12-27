@@ -184,7 +184,7 @@ export default function AssessmentsPage() {
           >
             {periods.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.schoolYear} — {p.semester} ({p.status})
+                {p.schoolYear} — {new Date(p.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })} ({p.status})
               </option>
             ))}
           </select>
@@ -255,7 +255,7 @@ export default function AssessmentsPage() {
           <div className="rounded-xl border border-surface-border bg-surface px-4 py-3 shadow-sm">
             <div className="flex items-center justify-between text-xs">
               <span className="font-medium text-content-muted">
-                Progres finalisasi periode {selectedPeriod.schoolYear} ({selectedPeriod.semester})
+                Progres finalisasi periode {selectedPeriod.schoolYear} ({new Date(selectedPeriod.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })})
               </span>
               <span className="font-bold text-primary">{progressPercent}%</span>
             </div>

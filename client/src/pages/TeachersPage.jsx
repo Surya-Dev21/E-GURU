@@ -23,7 +23,7 @@ const teacherSchema = z.object({
   name: z.string().trim().min(1, 'Nama lengkap wajib diisi.'),
   employeeNumber: z.string().trim().optional().nullable(),
   subject: z.string().trim().min(1, 'Mata pelajaran wajib diisi.'),
-  employmentStatus: z.enum(['PNS', 'Yayasan', 'GTT', 'GTY']),
+  employmentStatus: z.enum(['ASN', 'Non-ASN']),
   isActive: z.boolean(),
 });
 
@@ -31,7 +31,7 @@ const INITIAL_FORM = {
   name: '',
   employeeNumber: '',
   subject: '',
-  employmentStatus: 'Yayasan',
+  employmentStatus: 'Non-ASN',
   isActive: true,
 };
 
@@ -103,7 +103,7 @@ export default function TeachersPage() {
       name: t.name || '',
       employeeNumber: t.employeeNumber || '',
       subject: t.subject || '',
-      employmentStatus: t.employmentStatus || 'Yayasan',
+      employmentStatus: t.employmentStatus || 'Non-ASN',
       isActive: Boolean(t.isActive),
     });
     setFieldErrors({});
@@ -163,7 +163,6 @@ export default function TeachersPage() {
       await load();
     } catch (err) {
       const msg = err.response?.data?.error?.message || 'Gagal menghapus guru.';
-      setError(msg);
       showToast('error', msg);
     }
   };
@@ -180,7 +179,7 @@ export default function TeachersPage() {
           name,
           employeeNumber: employeeNumber || null,
           subject,
-          employmentStatus: employmentStatus || 'Yayasan',
+          employmentStatus: employmentStatus === 'ASN' ? 'ASN' : 'Non-ASN',
         };
       })
       .filter((t) => t.name && t.subject);
@@ -342,7 +341,7 @@ export default function TeachersPage() {
               <p className="mt-0.5 text-xs text-content-muted">
                 Satu baris satu guru dengan format:{' '}
                 <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-content-main">
-                  Nama, NIP/NIY, Mata Pelajaran, Status
+                  Nama, NIP/NUPTK, Mata Pelajaran, Status
                 </code>
               </p>
             </div>
@@ -361,7 +360,7 @@ export default function TeachersPage() {
             onChange={(e) => setImportText(e.target.value)}
             disabled={importing}
             className="w-full rounded-lg border border-slate-300 bg-surface-bg p-3 font-mono text-xs text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-            placeholder={'Budi Santoso, 198501012010011001, Matematika, PNS\nSiti Aminah, , Bahasa Indonesia, Yayasan'}
+            placeholder={'Budi Santoso, 198501012010011001, Matematika, ASN\nSiti Aminah, , Bahasa Indonesia, Non-ASN'}
           />
           <div className="flex justify-end gap-2">
             <button
@@ -471,7 +470,7 @@ export default function TeachersPage() {
                 <thead className="border-b border-surface-border bg-surface-bg text-xs font-semibold uppercase tracking-wide text-content-muted">
                   <tr>
                     <th className="px-5 py-3.5">Nama</th>
-                    <th className="px-5 py-3.5">NIP/NIY</th>
+                    <th className="px-5 py-3.5">NIP/NUPTK</th>
                     <th className="px-5 py-3.5">Mata Pelajaran</th>
                     <th className="px-5 py-3.5">Kepegawaian</th>
                     <th className="px-5 py-3.5">Status</th>
@@ -517,7 +516,7 @@ export default function TeachersPage() {
                           className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-primary transition-colors hover:bg-surface-muted hover:text-primary-hover"
                         >
                           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                          Ubah
+                          Edit
                         </button>
                         <button
                           type="button"
@@ -550,7 +549,7 @@ export default function TeachersPage() {
                     </p>
                     {t.employeeNumber && (
                       <p className="mt-0.5 font-mono text-[11px] text-content-muted">
-                        NIP/NIY: {t.employeeNumber}
+                        NIP/NUPTK: {t.employeeNumber}
                       </p>
                     )}
                   </div>
@@ -571,7 +570,7 @@ export default function TeachersPage() {
                     className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-surface-border text-sm font-semibold text-primary hover:bg-surface-muted"
                   >
                     <Pencil className="h-4 w-4" aria-hidden="true" />
-                    Ubah
+                    Edit
                   </button>
                   <button
                     type="button"
@@ -621,7 +620,7 @@ export default function TeachersPage() {
 
               <div>
                 <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  NIP/NIY <span className="font-normal text-content-muted">(opsional)</span>
+                  NIP/NUPTK <span className="font-normal text-content-muted">(opsional)</span>
                 </label>
                 <input
                   value={form.employeeNumber}
@@ -664,10 +663,8 @@ export default function TeachersPage() {
                   onChange={(e) => setForm({ ...form, employmentStatus: e.target.value })}
                   className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm text-content-main focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
                 >
-                  <option value="PNS">PNS</option>
-                  <option value="Yayasan">Yayasan</option>
-                  <option value="GTT">GTT</option>
-                  <option value="GTY">GTY</option>
+                  <option value="ASN">ASN</option>
+                  <option value="Non-ASN">Non-ASN</option>
                 </select>
               </div>
 

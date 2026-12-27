@@ -220,7 +220,7 @@ export default function DashboardPage() {
                 <span className="text-blue-200 block text-[10px] uppercase tracking-wider">Periode Aktif</span>
                 <span className="font-semibold">
                   {activePeriod
-                    ? `${activePeriod.schoolYear} — Sem. ${activePeriod.semester}`
+                    ? `${activePeriod.schoolYear} — ${new Date(activePeriod.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}`
                     : 'Belum ada periode aktif'}
                 </span>
               </div>
@@ -288,7 +288,7 @@ export default function DashboardPage() {
             </span>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-content-main truncate">Pengaturan</p>
-              <p className="text-xs text-content-muted">Profil & Penandatangan</p>
+              <p className="text-xs text-content-muted">Kelola Akun</p>
             </div>
           </Link>
         </div>

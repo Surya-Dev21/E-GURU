@@ -30,7 +30,7 @@ export async function generateAssessmentReport(assessmentId) {
     employee_number: assessment.teacher.employeeNumber || '-',
     subject: assessment.teacher.subject,
     school_year: assessment.period.schoolYear,
-    semester: assessment.period.semester,
+    assessment_date: new Date(assessment.period.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
     aspects: aspectsData.map((asp) => ({
       name: asp.aspectName,
       weight: `${asp.weight}%`,
@@ -83,6 +83,6 @@ export async function generateAssessmentReport(assessmentId) {
 
   return {
     buffer: buf,
-    filename: `Laporan_Kinerja_${assessment.teacher.name.replace(/[^a-zA-Z0-9]/g, '_')}_${assessment.period.schoolYear.replace('/', '-')}_${assessment.period.semester}.docx`,
+    filename: `Laporan_Kinerja_${assessment.teacher.name.replace(/[^a-zA-Z0-9]/g, '_')}_${assessment.period.date.toISOString().split('T')[0]}.docx`,
   };
 }

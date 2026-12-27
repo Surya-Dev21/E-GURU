@@ -74,11 +74,18 @@ describe('API Integration & Security Tests', () => {
   });
 
   it('rejects finalize when any indicator is empty', async () => {
+    // Fetch instrument to get valid indicator ID
+    const instRes = await request(app)
+      .get('/api/v1/instruments')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const inst = instRes.body.instruments.find(i => i.id === activePeriod.instrumentId);
+    const firstIndId = inst.aspects[0].indicators[0].id;
+
     // Save draft with only partial scores
     const partialRes = await request(app)
       .put(`/api/v1/assessments/${activePeriod.id}/${firstTeacher.id}`)
       .set('Authorization', `Bearer ${principalToken}`)
-      .send({ scores: { 1: 3 } });
+      .send({ scores: { [firstIndId]: 3 } });
     expect(partialRes.status).toBe(200);
     createdAssessmentId = partialRes.body.assessment.id;
 
@@ -116,6 +123,20 @@ describe('API Integration & Security Tests', () => {
       .set('Authorization', `Bearer ${principalToken}`);
     expect(reportRes.status).toBe(200);
     expect(reportRes.headers['content-type']).toContain('wordprocessingml');
+
+    // Download Individual Excel report
+    const excelRes = await request(app)
+      .get(`/api/v1/assessments/${createdAssessmentId}/report-excel`)
+      .set('Authorization', `Bearer ${principalToken}`);
+    expect(excelRes.status).toBe(200);
+    expect(excelRes.headers['content-type']).toContain('spreadsheetml');
+
+    // Download Recap Excel report
+    const recapRes = await request(app)
+      .get(`/api/v1/periods/${activePeriod.id}/recap-excel`)
+      .set('Authorization', `Bearer ${principalToken}`);
+    expect(recapRes.status).toBe(200);
+    expect(recapRes.headers['content-type']).toContain('spreadsheetml');
 
     // Reopen assessment requires reason
     const reopenRes = await request(app)

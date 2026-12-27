@@ -32,7 +32,7 @@ export function ensureTemplateExists() {
     <w:p><w:r><w:t>Nama Guru: {teacher_name}</w:t></w:r></w:p>
     <w:p><w:r><w:t>NIP/NIY: {employee_number}</w:t></w:r></w:p>
     <w:p><w:r><w:t>Mata Pelajaran: {subject}</w:t></w:r></w:p>
-    <w:p><w:r><w:t>Tahun Ajaran / Semester: {school_year} - {semester}</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Tahun Ajaran / Tanggal: {school_year} - {assessment_date}</w:t></w:r></w:p>
     <w:p><w:r><w:t>--- ASPEK PENILAIAN ---</w:t></w:r></w:p>
     <w:p><w:r><w:t>{#aspects}{name} | Bobot: {weight} | Skor Aspek: {score} | Terbobot: {weighted_score}
 {/aspects}</w:t></w:r></w:p>

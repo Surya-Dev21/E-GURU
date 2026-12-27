@@ -118,21 +118,23 @@ export default function Layout({ children }) {
         >
           {!compact ? (
             <div className="flex items-center gap-3 overflow-hidden">
-              <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20">
-                <Award className="h-5 w-5" aria-hidden="true" />
-              </div>
+              <img
+                src="/images/smk.png"
+                alt="Logo SMK Pembangunan Bandung Barat"
+                className="h-10 w-10 flex-shrink-0 object-contain"
+              />
               <div className="min-w-0">
                 <h1 className="text-base font-bold tracking-tight text-white">E-GURU</h1>
                 <p className="truncate text-[11px] text-slate-400">Penilaian Kinerja Guru</p>
               </div>
             </div>
           ) : (
-            <div
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white shadow-lg shadow-blue-500/20"
+            <img
+              src="/images/smk.png"
+              alt="Logo SMK Pembangunan Bandung Barat"
               title="E-GURU"
-            >
-              <Award className="h-5 w-5" aria-hidden="true" />
-            </div>
+              className="h-10 w-10 object-contain"
+            />
           )}
 
           {!isMobile && (
