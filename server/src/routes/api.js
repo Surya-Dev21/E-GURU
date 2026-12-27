@@ -6,7 +6,7 @@ import { getPeriods, createPeriod, updatePeriod } from '../controllers/periodCon
 import { getInstruments, createInstrument, updateInstrument } from '../controllers/instrumentController.js';
 import { getAssessments, getAssessmentDetail, upsertAssessment, finalizeAssessment, reopenAssessment, getReportDocx, getReportExcel, getRecapExcel } from '../controllers/assessmentController.js';
 import { getSettings, updateSettings } from '../controllers/settingController.js';
-import { getUsers, createUser, updateUser } from '../controllers/userController.js';
+import { getUsers, createUser, updateUser, deleteUser } from '../controllers/userController.js';
 
 import { authenticateToken, requireAdmin, requirePrincipal } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
@@ -65,5 +65,6 @@ router.put('/settings', authenticateToken, requireAdmin, validate(settingSchema)
 router.get('/users', authenticateToken, requireAdmin, getUsers);
 router.post('/users', authenticateToken, requireAdmin, validate(userSchema), createUser);
 router.put('/users/:id', authenticateToken, requireAdmin, validate(userSchema), updateUser);
+router.delete('/users/:id', authenticateToken, requireAdmin, deleteUser);
 
 export default router;

@@ -9,6 +9,7 @@ import {
   Pencil,
   Save,
   Shield,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -16,6 +17,7 @@ import {
 } from 'lucide-react';
 import api from '../lib/api';
 import Modal from '../components/Modal';
+import AlertDialog from '../components/AlertDialog';
 
 function SettingsSkeleton() {
   return (
@@ -51,6 +53,7 @@ export default function SettingsPage() {
   const [savingUser, setSavingUser] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [userFormError, setUserFormError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [userForm, setUserForm] = useState({
     name: '',
     username: '',
@@ -176,6 +179,19 @@ export default function SettingsPage() {
     }
   };
 
+  const handleDeleteUser = async () => {
+    if (!deleteTarget) return;
+    try {
+      await api.delete(`/users/${deleteTarget.id}`);
+      showToast('success', `Akun "${deleteTarget.name}" berhasil dihapus.`);
+      setDeleteTarget(null);
+      await load();
+    } catch (err) {
+      const msg = err.response?.data?.error?.message || 'Gagal menghapus akun pengguna.';
+      showToast('error', msg);
+    }
+  };
+
   if (loading) return <SettingsSkeleton />;
 
   return (
@@ -268,7 +284,7 @@ export default function SettingsPage() {
             />
           </div>
           <div>
-            <label className="mb-1.5 block text-sm font-semibold text-content-main">Kota</label>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">Kota/Kabupaten</label>
             <input
               value={settings.city || ''}
               onChange={(e) => setSettings({ ...settings, city: e.target.value })}
@@ -299,7 +315,7 @@ export default function SettingsPage() {
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-content-main">
-              NIP Kepala Sekolah
+              NUPTK Kepala Sekolah
             </label>
             <input
               value={settings.principal_nip || ''}
@@ -415,7 +431,7 @@ export default function SettingsPage() {
                         {u.isActive ? 'Aktif' : 'Nonaktif'}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-right">
+                    <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-2">
                       <button
                         type="button"
                         onClick={() => openEditUser(u)}
@@ -423,6 +439,14 @@ export default function SettingsPage() {
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                         Ubah
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(u)}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-status-danger transition-colors hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Hapus
                       </button>
                     </td>
                   </tr>
@@ -468,14 +492,24 @@ export default function SettingsPage() {
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => openEditUser(u)}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-surface-border px-3.5 text-xs font-semibold text-primary hover:bg-surface-muted"
-                >
-                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                  Ubah
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openEditUser(u)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-surface-border px-3.5 text-xs font-semibold text-primary hover:bg-surface-muted"
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    Ubah
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(u)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 px-3.5 text-xs font-semibold text-status-danger hover:bg-red-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Hapus
+                  </button>
+                </div>
               </div>
             </div>
           ))}
@@ -609,6 +643,18 @@ export default function SettingsPage() {
               </div>
             </form>
       </Modal>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        variant="danger"
+        title="Hapus Akun Pengguna?"
+        message={`Tindakan ini akan menghapus akun "${deleteTarget?.name}" secara permanen.`}
+        showCancel={true}
+        cancelText="Batal"
+        confirmText="Ya, Hapus"
+        onConfirm={handleDeleteUser}
+      />
     </div>
   );
 }
