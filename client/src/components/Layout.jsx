@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
 import {
-  Award,
   Calendar,
   ChevronLeft,
   ChevronRight,
@@ -288,9 +287,11 @@ export default function Layout({ children }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3.5 shadow-sm md:hidden">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <Award className="h-4 w-4" aria-hidden="true" />
-            </div>
+            <img
+              src="/images/smk.png"
+              alt="Logo SMK Pembangunan Bandung Barat"
+              className="h-8 w-8 object-contain"
+            />
             <span className="text-base font-bold text-slate-900">E-GURU</span>
           </div>
           <button

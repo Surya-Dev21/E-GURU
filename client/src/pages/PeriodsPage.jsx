@@ -643,7 +643,7 @@ export default function PeriodsPage() {
                 className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg px-5 text-sm font-semibold text-white transition-colors ${
                   confirmAction.newStatus === 'open'
                     ? 'bg-primary hover:bg-primary-hover'
-                    : 'bg-status-danger hover:bg-red-700'
+                    : 'bg-red-600 hover:bg-red-700'
                 }`}
               >
                 {confirmAction.newStatus === 'open' ? 'Ya, Buka Periode' : 'Ya, Tutup Periode'}
