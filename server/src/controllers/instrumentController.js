@@ -80,6 +80,11 @@ export async function createInstrument(req, res, next) {
   }
 }
 
+function normalizeRubric(rubric) {
+  const value = typeof rubric === 'string' ? JSON.parse(rubric) : rubric || {};
+  return [1, 2, 3, 4].map((score) => String(value[score] ?? '')).join('\u0000');
+}
+
 export async function updateInstrument(req, res, next) {
   try {
     const id = Number(req.params.id);
@@ -95,93 +100,141 @@ export async function updateInstrument(req, res, next) {
       });
     }
 
-    const existingAspectIds = new Set(existing.aspects.map((asp) => asp.id));
-    const existingIndicatorIds = new Set(
-      existing.aspects.flatMap((asp) => asp.indicators.map((ind) => ind.id))
-    );
+    const existingAspects = new Map(existing.aspects.map((asp) => [asp.id, asp]));
+    const existingIndicators = new Map();
+    for (const asp of existing.aspects) {
+      for (const ind of asp.indicators) {
+        existingIndicators.set(ind.id, { ...ind, aspectId: asp.id });
+      }
+    }
+
+    const keptAspectIds = new Set();
+    const keptIndicatorIds = new Set();
     for (const asp of aspects) {
-      if (asp.id && !existingAspectIds.has(asp.id)) {
+      if (asp.id && !existingAspects.has(asp.id)) {
         return res.status(400).json({
           error: { code: 'INVALID_ASPECT_ID', message: 'Aspek tidak termasuk dalam instrumen ini.' },
         });
       }
+      if (!asp.id && asp.indicators.some((ind) => ind.id)) {
+        return res.status(400).json({
+          error: { code: 'INVALID_INDICATOR_ID', message: 'Indikator lama tidak dapat dipindahkan ke aspek baru.' },
+        });
+      }
+      if (asp.id) keptAspectIds.add(asp.id);
       for (const ind of asp.indicators) {
-        if (ind.id && !existingIndicatorIds.has(ind.id)) {
+        if (!ind.id) continue;
+        if (!existingIndicators.has(ind.id)) {
           return res.status(400).json({
             error: { code: 'INVALID_INDICATOR_ID', message: 'Indikator tidak termasuk dalam instrumen ini.' },
           });
         }
+        keptIndicatorIds.add(ind.id);
       }
     }
 
-    const instrument = await prisma.$transaction(async (tx) => {
-      await tx.instrument.update({
-        where: { id },
-        data: {
-          name,
-          predicateThresholds: predicateThresholds || existing.predicateThresholds,
-        },
-      });
+    // Build a batch transaction and skip unchanged rows to avoid long-running interactive transactions.
+    const operations = [];
+    const instrumentData = {};
+    if (name !== existing.name) instrumentData.name = name;
+    if (
+      predicateThresholds &&
+      JSON.stringify(existing.predicateThresholds || {}) !== JSON.stringify(predicateThresholds)
+    ) {
+      instrumentData.predicateThresholds = predicateThresholds;
+    }
+    if (Object.keys(instrumentData).length > 0) {
+      operations.push(prisma.instrument.update({ where: { id }, data: instrumentData }));
+    }
 
-      const keptAspectIds = new Set();
-      const keptIndicatorIds = new Set();
+    for (const [idx, asp] of aspects.entries()) {
+      const sortOrder = asp.sortOrder || idx + 1;
+      const newIndicators = asp.indicators
+        .filter((ind) => !ind.id)
+        .map((ind, indIdx) => ({
+          name: ind.name,
+          rubric: ind.rubric,
+          sortOrder: ind.sortOrder || indIdx + 1,
+        }));
 
-      for (const [idx, asp] of aspects.entries()) {
-        const aspectData = {
-          name: asp.name,
-          weight: asp.weight,
-          sortOrder: asp.sortOrder || idx + 1,
-        };
-        let aspectId = asp.id;
-        if (aspectId) {
-          await tx.aspect.update({ where: { id: aspectId }, data: aspectData });
-        } else {
-          const created = await tx.aspect.create({
-            data: { ...aspectData, instrumentId: id },
-          });
-          aspectId = created.id;
+      if (asp.id) {
+        const prev = existingAspects.get(asp.id);
+        const aspectData = {};
+        if (prev.name !== asp.name) aspectData.name = asp.name;
+        if (prev.weight !== Number(asp.weight)) aspectData.weight = Number(asp.weight);
+        if (prev.sortOrder !== sortOrder) aspectData.sortOrder = sortOrder;
+        if (newIndicators.length > 0) aspectData.indicators = { create: newIndicators };
+        if (Object.keys(aspectData).length > 0) {
+          operations.push(prisma.aspect.update({ where: { id: asp.id }, data: aspectData }));
         }
-        keptAspectIds.add(aspectId);
 
         for (const [indIdx, ind] of asp.indicators.entries()) {
-          const indicatorData = {
-            name: ind.name,
-            rubric: ind.rubric,
-            sortOrder: ind.sortOrder || indIdx + 1,
-            aspectId,
-          };
-          if (ind.id) {
-            await tx.indicator.update({ where: { id: ind.id }, data: indicatorData });
-            keptIndicatorIds.add(ind.id);
-          } else {
-            const created = await tx.indicator.create({ data: indicatorData });
-            keptIndicatorIds.add(created.id);
+          if (!ind.id) continue;
+          const prevInd = existingIndicators.get(ind.id);
+          const indSortOrder = ind.sortOrder || indIdx + 1;
+          if (
+            prevInd.name !== ind.name ||
+            prevInd.sortOrder !== indSortOrder ||
+            prevInd.aspectId !== asp.id ||
+            normalizeRubric(prevInd.rubric) !== normalizeRubric(ind.rubric)
+          ) {
+            operations.push(
+              prisma.indicator.update({
+                where: { id: ind.id },
+                data: {
+                  name: ind.name,
+                  rubric: ind.rubric,
+                  sortOrder: indSortOrder,
+                  aspectId: asp.id,
+                },
+              })
+            );
           }
         }
+      } else {
+        operations.push(
+          prisma.aspect.create({
+            data: {
+              instrumentId: id,
+              name: asp.name,
+              weight: Number(asp.weight),
+              sortOrder,
+              indicators: { create: newIndicators },
+            },
+          })
+        );
       }
+    }
 
-      const removedIndicatorIds = [...existingIndicatorIds].filter((indId) => !keptIndicatorIds.has(indId));
-      if (removedIndicatorIds.length > 0) {
-        await tx.assessmentScore.deleteMany({ where: { indicatorId: { in: removedIndicatorIds } } });
-        await tx.indicator.deleteMany({ where: { id: { in: removedIndicatorIds } } });
-      }
+    const removedIndicatorIds = [...existingIndicators.keys()].filter((indId) => !keptIndicatorIds.has(indId));
+    if (removedIndicatorIds.length > 0) {
+      operations.push(
+        prisma.assessmentScore.deleteMany({ where: { indicatorId: { in: removedIndicatorIds } } })
+      );
+      operations.push(prisma.indicator.deleteMany({ where: { id: { in: removedIndicatorIds } } }));
+    }
 
-      const removedAspectIds = [...existingAspectIds].filter((aspId) => !keptAspectIds.has(aspId));
-      if (removedAspectIds.length > 0) {
-        await tx.assessmentAspectNote.deleteMany({ where: { aspectId: { in: removedAspectIds } } });
-        await tx.aspect.deleteMany({ where: { id: { in: removedAspectIds } } });
-      }
+    const removedAspectIds = [...existingAspects.keys()].filter((aspId) => !keptAspectIds.has(aspId));
+    if (removedAspectIds.length > 0) {
+      operations.push(
+        prisma.assessmentAspectNote.deleteMany({ where: { aspectId: { in: removedAspectIds } } })
+      );
+      operations.push(prisma.aspect.deleteMany({ where: { id: { in: removedAspectIds } } }));
+    }
 
-      return tx.instrument.findUnique({
-        where: { id },
-        include: {
-          aspects: {
-            include: { indicators: { orderBy: { sortOrder: 'asc' } } },
-            orderBy: { sortOrder: 'asc' },
-          },
-          _count: { select: { periods: true } },
+    if (operations.length > 0) {
+      await prisma.$transaction(operations);
+    }
+
+    const instrument = await prisma.instrument.findUnique({
+      where: { id },
+      include: {
+        aspects: {
+          include: { indicators: { orderBy: { sortOrder: 'asc' } } },
+          orderBy: { sortOrder: 'asc' },
         },
-      });
+        _count: { select: { periods: true } },
+      },
     });
 
     await logAudit({

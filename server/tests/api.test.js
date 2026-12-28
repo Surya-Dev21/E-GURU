@@ -233,6 +233,35 @@ describe('API Integration & Security Tests', () => {
     expect(editAgainRes.body.instrument.aspects[0].id).toBe(updatedAspect.id);
     expect(editAgainRes.body.instrument.aspects[0].indicators[0].id).toBe(updatedIndicator.id);
 
+    // Updating an existing indicator and adding a new one keeps the same parent records
+    const saveRes = await request(app)
+      .put(`/api/v1/instruments/${activePeriod.instrumentId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        ...payload,
+        name: 'Instrumen Penilaian Kinerja Guru',
+        aspects: [
+          {
+            id: updatedAspect.id,
+            name: 'Aspek Uji Diubah',
+            weight: 100,
+            indicators: [
+              {
+                id: updatedIndicator.id,
+                name: 'Indikator Uji Diubah Lagi',
+                rubric: { 1: 'Kurang', 2: 'Cukup', 3: 'Baik', 4: 'Sangat Baik' },
+              },
+              { name: 'Indikator Baru', rubric: { 1: 'Kurang', 2: 'Cukup', 3: 'Baik', 4: 'Sangat Baik' } },
+            ],
+          },
+        ],
+      });
+    expect(saveRes.status).toBe(200);
+    expect(saveRes.body.instrument.aspects[0].id).toBe(updatedAspect.id);
+    expect(saveRes.body.instrument.aspects[0].indicators).toHaveLength(2);
+    expect(saveRes.body.instrument.aspects[0].indicators[0].id).toBe(updatedIndicator.id);
+    expect(saveRes.body.instrument.aspects[0].indicators[0].name).toBe('Indikator Uji Diubah Lagi');
+
     // Create another draft and delete it
     const secondDraftRes = await request(app)
       .post('/api/v1/instruments')
