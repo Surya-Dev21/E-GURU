@@ -39,7 +39,10 @@ const INITIAL_FORM = {
 
 function TableSkeleton() {
   return (
-    <div className="animate-pulse rounded-xl border border-surface-border bg-surface p-4 space-y-3" aria-busy="true">
+    <div
+      className="animate-pulse rounded-xl border border-surface-border bg-surface p-4 space-y-3"
+      aria-busy="true"
+    >
       {[1, 2, 3, 4, 5].map((i) => (
         <div key={i} className="h-12 w-full rounded-lg bg-slate-100" />
       ))}
@@ -51,6 +54,7 @@ export default function TeachersPage() {
   const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [toast, setToast] = useState(null);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -61,11 +65,13 @@ export default function TeachersPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'active' | 'inactive'
+  const [employmentFilter, setEmploymentFilter] = useState('all');
 
   const [showImport, setShowImport] = useState(false);
   const [importText, setImportText] = useState('');
   const [importing, setImporting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const showToast = useCallback((type, message) => {
     setToast({ type, message });
@@ -95,7 +101,7 @@ export default function TeachersPage() {
     setEditing(null);
     setForm(INITIAL_FORM);
     setFieldErrors({});
-    setError('');
+    setModalError('');
     setModalOpen(true);
   };
 
@@ -109,13 +115,13 @@ export default function TeachersPage() {
       isActive: Boolean(t.isActive),
     });
     setFieldErrors({});
-    setError('');
+    setModalError('');
     setModalOpen(true);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setModalError('');
 
     const parsed = teacherSchema.safeParse({
       ...form,
@@ -145,7 +151,7 @@ export default function TeachersPage() {
       setModalOpen(false);
       await load();
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Gagal menyimpan data guru.');
+      setModalError(err.response?.data?.error?.message || 'Gagal menyimpan data guru.');
     } finally {
       setSubmitting(false);
     }
@@ -156,8 +162,8 @@ export default function TeachersPage() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
-    setError('');
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
       await api.delete(`/teachers/${deleteTarget.id}`);
       showToast('success', `Guru "${deleteTarget.name}" berhasil dihapus.`);
@@ -166,13 +172,14 @@ export default function TeachersPage() {
     } catch (err) {
       const msg = err.response?.data?.error?.message || 'Gagal menghapus guru.';
       showToast('error', msg);
+    } finally {
+      setDeleting(false);
     }
   };
 
-  const handleImport = async () => {
-    setError('');
+  const parsedImportPreview = useMemo(() => {
     const lines = importText.trim().split('\n').filter(Boolean);
-    const parsed = lines
+    return lines
       .map((line) => {
         const [name, employeeNumber, subject, employmentStatus] = line
           .split(',')
@@ -188,18 +195,24 @@ export default function TeachersPage() {
         };
       })
       .filter((t) => t.name && t.subject);
+  }, [importText]);
 
-    if (parsed.length === 0) {
+  const handleImport = async () => {
+    setError('');
+    if (parsedImportPreview.length === 0) {
       setError('Format CSV tidak valid. Gunakan format: Nama, NIP, Mapel, Status per baris.');
       return;
     }
 
     setImporting(true);
     try {
-      const res = await api.post('/teachers/import', { teachers: parsed });
+      const res = await api.post('/teachers/import', { teachers: parsedImportPreview });
       setShowImport(false);
       setImportText('');
-      showToast('success', res.data.message || `${parsed.length} data guru berhasil diimpor.`);
+      showToast(
+        'success',
+        res.data.message || `${parsedImportPreview.length} data guru berhasil diimpor.`
+      );
       await load();
     } catch (err) {
       setError(err.response?.data?.error?.message || 'Gagal mengimpor data guru.');
@@ -221,6 +234,11 @@ export default function TeachersPage() {
         (statusFilter === 'active' && t.isActive) ||
         (statusFilter === 'inactive' && !t.isActive);
       if (!matchesStatus) return false;
+
+      const matchesEmployment =
+        employmentFilter === 'all' || t.employmentStatus === employmentFilter;
+      if (!matchesEmployment) return false;
+
       if (!q) return true;
       return (
         t.name?.toLowerCase().includes(q) ||
@@ -228,7 +246,9 @@ export default function TeachersPage() {
         (t.employeeNumber || '').toLowerCase().includes(q)
       );
     });
-  }, [teachers, search, statusFilter]);
+  }, [teachers, search, statusFilter, employmentFilter]);
+
+  const hasActiveFilter = Boolean(search || statusFilter !== 'all' || employmentFilter !== 'all');
 
   return (
     <div className="space-y-6 font-sans">
@@ -365,61 +385,92 @@ export default function TeachersPage() {
             onChange={(e) => setImportText(e.target.value)}
             disabled={importing}
             className="w-full rounded-lg border border-slate-300 bg-surface-bg p-3 font-mono text-xs text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-            placeholder={'Budi Santoso, 198501012010011001, Matematika, Sertifikasi\nSiti Aminah, , Bahasa Indonesia, Honorer'}
+            placeholder={
+              'Budi Santoso, 198501012010011001, Matematika, Sertifikasi\nSiti Aminah, , Bahasa Indonesia, Honorer'
+            }
           />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setImportText('')}
-              disabled={importing || !importText}
-              className="inline-flex min-h-[40px] items-center rounded-lg border border-surface-border px-4 text-sm font-medium text-content-muted hover:bg-surface-muted disabled:opacity-50"
-            >
-              Bersihkan
-            </button>
-            <button
-              type="button"
-              onClick={handleImport}
-              disabled={importing || !importText.trim()}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
-            >
-              {importing ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-content-muted">
+              {importText.trim() ? (
+                <>
+                  Terdeteksi{' '}
+                  <strong className="text-primary">{parsedImportPreview.length}</strong> baris data
+                  valid
+                </>
               ) : (
-                <Upload className="h-4 w-4" aria-hidden="true" />
+                'Tempel data CSV di atas untuk melihat jumlah baris valid.'
               )}
-              {importing ? 'Mengimpor...' : 'Proses Impor'}
-            </button>
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setImportText('')}
+                disabled={importing || !importText}
+                className="inline-flex min-h-[40px] items-center rounded-lg border border-surface-border px-4 text-sm font-medium text-content-muted hover:bg-surface-muted disabled:opacity-50"
+              >
+                Bersihkan
+              </button>
+              <button
+                type="button"
+                onClick={handleImport}
+                disabled={importing || parsedImportPreview.length === 0}
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
+              >
+                {importing ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                )}
+                {importing ? 'Mengimpor...' : 'Proses Impor'}
+              </button>
+            </div>
           </div>
         </section>
       )}
 
       {/* Toolbar Pencarian & Filter */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:max-w-xs">
-          <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            placeholder="Cari nama, NIP, atau mapel..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface pl-10 pr-9 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              aria-label="Hapus pencarian"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-content-muted hover:bg-surface-muted"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center flex-1">
+          <div className="relative w-full sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              placeholder="Cari nama, NIP, atau mapel..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface pl-10 pr-9 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Hapus pencarian"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-content-muted hover:bg-surface-muted"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+
+          <select
+            value={employmentFilter}
+            onChange={(e) => setEmploymentFilter(e.target.value)}
+            aria-label="Filter status kepegawaian"
+            className="min-h-[44px] w-full sm:w-auto rounded-lg border border-slate-300 bg-surface px-3.5 text-sm text-content-main focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+          >
+            <option value="all">Semua Kepegawaian</option>
+            {EMPLOYMENT_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <div className="inline-flex rounded-lg border border-surface-border bg-surface p-1">
+        <div className="inline-flex w-fit rounded-lg border border-surface-border bg-surface p-1">
           {[
             { id: 'all', label: 'Semua' },
             { id: 'active', label: 'Aktif' },
@@ -455,7 +506,7 @@ export default function TeachersPage() {
               ? 'Tambahkan data guru pertama atau gunakan fitur Impor CSV.'
               : 'Coba ubah kata kunci pencarian atau filter status.'}
           </p>
-          {teachers.length === 0 && (
+          {teachers.length === 0 ? (
             <button
               type="button"
               onClick={openCreate}
@@ -464,6 +515,20 @@ export default function TeachersPage() {
               <Plus className="h-4 w-4" aria-hidden="true" />
               Tambah Guru
             </button>
+          ) : (
+            hasActiveFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setStatusFilter('all');
+                  setEmploymentFilter('all');
+                }}
+                className="mt-4 inline-flex min-h-[40px] items-center rounded-lg border border-surface-border px-4 text-sm font-semibold text-primary hover:bg-surface-muted"
+              >
+                Reset Filter
+              </button>
+            )
           )}
         </div>
       ) : (
@@ -600,123 +665,133 @@ export default function TeachersPage() {
         titleId="teacher-modal-title"
         closeDisabled={submitting}
       >
+        {modalError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-700"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-danger" aria-hidden="true" />
+            <span>{modalError}</span>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  Nama Lengkap
-                </label>
-                <input
-                  value={form.name}
-                  onChange={(e) => {
-                    setForm({ ...form, name: e.target.value });
-                    if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
-                  }}
-                  placeholder="Contoh: Budi Santoso, S.Pd"
-                  className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${
-                    fieldErrors.name
-                      ? 'border-status-danger focus:ring-status-danger/15'
-                      : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
-                  }`}
-                />
-                {fieldErrors.name && (
-                  <p className="mt-1 text-xs font-medium text-status-danger">{fieldErrors.name}</p>
-                )}
-              </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">
+              Nama Lengkap
+            </label>
+            <input
+              value={form.name}
+              onChange={(e) => {
+                setForm({ ...form, name: e.target.value });
+                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+              }}
+              placeholder="Contoh: Budi Santoso, S.Pd"
+              className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${
+                fieldErrors.name
+                  ? 'border-status-danger focus:ring-status-danger/15'
+                  : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
+              }`}
+            />
+            {fieldErrors.name && (
+              <p className="mt-1 text-xs font-medium text-status-danger">{fieldErrors.name}</p>
+            )}
+          </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  NIP/NUPTK <span className="font-normal text-content-muted">(opsional)</span>
-                </label>
-                <input
-                  value={form.employeeNumber}
-                  onChange={(e) => setForm({ ...form, employeeNumber: e.target.value })}
-                  placeholder="Nomor induk pegawai"
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3.5 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-                />
-              </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">
+              NIP/NUPTK <span className="font-normal text-content-muted">(opsional)</span>
+            </label>
+            <input
+              value={form.employeeNumber}
+              onChange={(e) => setForm({ ...form, employeeNumber: e.target.value })}
+              placeholder="Nomor induk pegawai"
+              className="min-h-[44px] w-full rounded-lg border border-slate-300 px-3.5 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+            />
+          </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  Mata Pelajaran
-                </label>
-                <input
-                  value={form.subject}
-                  onChange={(e) => {
-                    setForm({ ...form, subject: e.target.value });
-                    if (fieldErrors.subject) setFieldErrors((p) => ({ ...p, subject: undefined }));
-                  }}
-                  placeholder="Contoh: Matematika"
-                  className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${
-                    fieldErrors.subject
-                      ? 'border-status-danger focus:ring-status-danger/15'
-                      : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
-                  }`}
-                />
-                {fieldErrors.subject && (
-                  <p className="mt-1 text-xs font-medium text-status-danger">
-                    {fieldErrors.subject}
-                  </p>
-                )}
-              </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">
+              Mata Pelajaran
+            </label>
+            <input
+              value={form.subject}
+              onChange={(e) => {
+                setForm({ ...form, subject: e.target.value });
+                if (fieldErrors.subject) setFieldErrors((p) => ({ ...p, subject: undefined }));
+              }}
+              placeholder="Contoh: Matematika"
+              className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${
+                fieldErrors.subject
+                  ? 'border-status-danger focus:ring-status-danger/15'
+                  : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
+              }`}
+            />
+            {fieldErrors.subject && (
+              <p className="mt-1 text-xs font-medium text-status-danger">
+                {fieldErrors.subject}
+              </p>
+            )}
+          </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  Status Kepegawaian
-                </label>
-                <select
-                  value={form.employmentStatus}
-                  onChange={(e) => setForm({ ...form, employmentStatus: e.target.value })}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm text-content-main focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-                >
-                  {EMPLOYMENT_STATUSES.map((status) => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">
+              Status Kepegawaian
+            </label>
+            <select
+              value={form.employmentStatus}
+              onChange={(e) => setForm({ ...form, employmentStatus: e.target.value })}
+              className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm text-content-main focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+            >
+              {EMPLOYMENT_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
+          </div>
 
-              <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-surface-border bg-surface-bg px-3.5 text-sm font-medium text-content-main">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                  className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary-hover"
-                />
-                Guru Aktif
-              </label>
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border border-surface-border bg-surface-bg px-3.5 text-sm font-medium text-content-main">
+            <input
+              type="checkbox"
+              checked={form.isActive}
+              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+              className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary-hover"
+            />
+            Guru Aktif
+          </label>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-surface-border px-4 text-sm font-semibold text-content-main hover:bg-surface-muted disabled:opacity-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
-                >
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  {submitting ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              </div>
-            </form>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              disabled={submitting}
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-surface-border px-4 text-sm font-semibold text-content-main hover:bg-surface-muted disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
+            >
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* AlertDialog Konfirmasi Hapus Guru */}
       <AlertDialog
         open={Boolean(deleteTarget)}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => !deleting && setDeleteTarget(null)}
         variant="danger"
         title="Hapus Guru?"
         message={`Tindakan ini akan menghapus data guru "${deleteTarget?.name}" beserta riwayat terkait secara permanen.`}
         showCancel={true}
         cancelText="Batal"
-        confirmText="Ya, Hapus"
+        confirmText={deleting ? 'Menghapus...' : 'Ya, Hapus'}
         onConfirm={handleConfirmDelete}
       />
     </div>

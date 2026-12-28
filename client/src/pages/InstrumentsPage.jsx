@@ -3,7 +3,11 @@ import {
   AlertCircle,
   Archive,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
   FileSpreadsheet,
+  Info,
   Layers,
   Loader2,
   Plus,
@@ -59,6 +63,8 @@ export default function InstrumentsPage() {
     predicateThresholds: { sangatBaik: 87.5, baik: 62.5, cukup: 37.5 },
     aspects: [],
   });
+  const [initialSnapshot, setInitialSnapshot] = useState('');
+  const [expandedAspects, setExpandedAspects] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
@@ -73,28 +79,38 @@ export default function InstrumentsPage() {
     }, 3000);
   }, []);
 
-  const selectInstrument = useCallback((inst) => {
-    setSelectedId(inst.id);
-    setForm({
-      name: inst.name,
-      predicateThresholds: inst.predicateThresholds || {
-        sangatBaik: 87.5,
-        baik: 62.5,
-        cukup: 37.5,
-      },
-      aspects: (inst.aspects || []).map((a) => ({
-        id: a.id,
-        name: a.name,
-        weight: a.weight,
-        sortOrder: a.sortOrder,
-        indicators: (a.indicators || []).map((ind) => ({
-          id: ind.id,
-          name: ind.name,
-          rubric: typeof ind.rubric === 'string' ? JSON.parse(ind.rubric) : ind.rubric,
-          sortOrder: ind.sortOrder,
-        })),
+  const buildFormFromInstrument = (inst) => ({
+    name: inst.name,
+    predicateThresholds: inst.predicateThresholds || {
+      sangatBaik: 87.5,
+      baik: 62.5,
+      cukup: 37.5,
+    },
+    aspects: (inst.aspects || []).map((a) => ({
+      id: a.id,
+      name: a.name,
+      weight: a.weight,
+      sortOrder: a.sortOrder,
+      indicators: (a.indicators || []).map((ind) => ({
+        id: ind.id,
+        name: ind.name,
+        rubric: typeof ind.rubric === 'string' ? JSON.parse(ind.rubric) : ind.rubric,
+        sortOrder: ind.sortOrder,
       })),
+    })),
+  });
+
+  const selectInstrument = useCallback((inst) => {
+    const nextForm = buildFormFromInstrument(inst);
+    setSelectedId(inst.id);
+    setForm(nextForm);
+    setInitialSnapshot(JSON.stringify(nextForm));
+    // Buka aspek pertama secara default agar rapi
+    const initialExpanded = {};
+    nextForm.aspects.forEach((_, idx) => {
+      initialExpanded[idx] = idx === 0;
     });
+    setExpandedAspects(initialExpanded);
     setError('');
   }, []);
 
@@ -121,6 +137,11 @@ export default function InstrumentsPage() {
     load();
   }, [load]);
 
+  const isDirty = useMemo(() => {
+    if (!initialSnapshot) return false;
+    return JSON.stringify(form) !== initialSnapshot;
+  }, [form, initialSnapshot]);
+
   const selectedInstrument = useMemo(
     () => instruments.find((i) => i.id === selectedId) || null,
     [instruments, selectedId]
@@ -136,6 +157,28 @@ export default function InstrumentsPage() {
     [form.aspects]
   );
 
+  const thresholdWarning = useMemo(() => {
+    const sb = Number(form.predicateThresholds.sangatBaik);
+    const b = Number(form.predicateThresholds.baik);
+    const c = Number(form.predicateThresholds.cukup);
+    if (sb <= b || b <= c) {
+      return 'Urutan batas predikat harus menurun: Sangat Baik > Baik > Cukup.';
+    }
+    return '';
+  }, [form.predicateThresholds]);
+
+  const toggleAspect = (idx) => {
+    setExpandedAspects((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const setAllAspectsExpanded = (expand) => {
+    const next = {};
+    form.aspects.forEach((_, idx) => {
+      next[idx] = expand;
+    });
+    setExpandedAspects(next);
+  };
+
   const updateAspect = (idx, field, value) => {
     setForm((prev) => {
       const aspects = [...prev.aspects];
@@ -145,7 +188,9 @@ export default function InstrumentsPage() {
   };
 
   const addAspect = () => {
+    const newIdx = form.aspects.length;
     setForm((prev) => ({ ...prev, aspects: [...prev.aspects, emptyAspect()] }));
+    setExpandedAspects((prev) => ({ ...prev, [newIdx]: true }));
   };
 
   const removeAspect = (idx) => {
@@ -187,6 +232,22 @@ export default function InstrumentsPage() {
       };
       return { ...prev, aspects };
     });
+    setExpandedAspects((prev) => ({ ...prev, [aspIdx]: true }));
+  };
+
+  const duplicateIndicator = (aspIdx, indIdx) => {
+    setForm((prev) => {
+      const aspects = [...prev.aspects];
+      const source = aspects[aspIdx].indicators[indIdx];
+      const copy = {
+        name: `${source.name} (Salinan)`,
+        rubric: { ...source.rubric },
+      };
+      const indicators = [...aspects[aspIdx].indicators];
+      indicators.splice(indIdx + 1, 0, copy);
+      aspects[aspIdx] = { ...aspects[aspIdx], indicators };
+      return { ...prev, aspects };
+    });
   };
 
   const removeIndicator = (aspIdx, indIdx) => {
@@ -206,11 +267,14 @@ export default function InstrumentsPage() {
       setError('Nama instrumen wajib diisi.');
       return;
     }
+    if (thresholdWarning) {
+      setError(thresholdWarning);
+      return;
+    }
     if (totalWeight !== 100) {
       setError(`Total bobot aspek harus tepat 100%. Saat ini: ${totalWeight}%`);
       return;
     }
-
     await performSave();
   };
 
@@ -286,12 +350,15 @@ export default function InstrumentsPage() {
   };
 
   const handleNewInstrument = () => {
-    setSelectedId(null);
-    setForm({
+    const newForm = {
       name: 'Instrumen Baru',
       predicateThresholds: { sangatBaik: 87.5, baik: 62.5, cukup: 37.5 },
       aspects: [emptyAspect()],
-    });
+    };
+    setSelectedId(null);
+    setForm(newForm);
+    setInitialSnapshot('');
+    setExpandedAspects({ 0: true });
     setError('');
   };
 
@@ -304,6 +371,9 @@ export default function InstrumentsPage() {
       : totalWeight > 100
       ? 'bg-status-danger'
       : 'bg-status-warning';
+
+  const allExpanded =
+    form.aspects.length > 0 && form.aspects.every((_, idx) => Boolean(expandedAspects[idx]));
 
   return (
     <div className="space-y-6 pb-28 font-sans">
@@ -374,8 +444,8 @@ export default function InstrumentsPage() {
       )}
 
       {/* Pemilih Instrumen */}
-      <section className="rounded-xl border border-surface-border bg-surface p-5 shadow-sm">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <section className="rounded-xl border border-surface-border bg-surface p-5 shadow-sm space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex-1 max-w-lg">
             <label
               htmlFor="select-instrument"
@@ -421,7 +491,7 @@ export default function InstrumentsPage() {
                 <button
                   type="button"
                   onClick={() => setStatusAction({ type: 'activate', instrument: selectedInstrument })}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-status-success px-3 text-xs font-semibold text-white hover:opacity-90"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-status-success px-3.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Aktifkan
@@ -431,7 +501,7 @@ export default function InstrumentsPage() {
                 <button
                   type="button"
                   onClick={() => setStatusAction({ type: 'archive', instrument: selectedInstrument })}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-surface-border px-3 text-xs font-semibold text-content-main hover:bg-surface-muted"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-surface-border px-3.5 text-xs font-semibold text-content-main transition-colors hover:bg-surface-muted"
                 >
                   <Archive className="h-3.5 w-3.5" aria-hidden="true" />
                   Arsipkan
@@ -441,7 +511,7 @@ export default function InstrumentsPage() {
                 <button
                   type="button"
                   onClick={() => setStatusAction({ type: 'delete', instrument: selectedInstrument })}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-semibold text-status-danger hover:bg-red-50"
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 px-3.5 text-xs font-semibold text-status-danger transition-colors hover:bg-red-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Hapus Draf
@@ -453,13 +523,17 @@ export default function InstrumentsPage() {
               Draf Baru
             </span>
           )}
-          {selectedInstrument && (selectedInstrument._count?.periods || 0) > 0 && (
-            <p className="mt-3 text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
-              Instrumen ini sudah dipakai di {selectedInstrument._count.periods} periode. Perubahan akan langsung
-              diterapkan pada instrumen ini. Laporan penilaian final yang sudah ada tetap memakai data snapshot.
-            </p>
-          )}
         </div>
+
+        {selectedInstrument && (selectedInstrument._count?.periods || 0) > 0 && (
+          <div className="flex items-start gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2.5 text-xs text-blue-800">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" aria-hidden="true" />
+            <span>
+              Instrumen ini sudah dipakai di <strong>{selectedInstrument._count.periods}</strong> periode.
+              Perubahan akan langsung diterapkan pada instrumen ini. Laporan penilaian final yang sudah ada tetap memakai data snapshot.
+            </span>
+          </div>
+        )}
       </section>
 
       {/* Identitas Instrumen & Batas Predikat */}
@@ -542,31 +616,60 @@ export default function InstrumentsPage() {
             />
           </div>
         </div>
+
+        {thresholdWarning && (
+          <p className="flex items-center gap-1.5 text-xs font-medium text-status-danger">
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            {thresholdWarning}
+          </p>
+        )}
       </section>
 
       {/* Header Aspek & Progress Bobot */}
       <section className="rounded-xl border border-surface-border bg-surface p-4 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Layers className="h-5 w-5 text-primary" aria-hidden="true" />
             <h2 className="text-base font-semibold text-content-main">Aspek dan Indikator</h2>
           </div>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
-              totalWeight === 100
-                ? 'border-green-200 bg-green-50 text-green-700'
-                : totalWeight > 100
-                ? 'border-red-200 bg-red-50 text-red-700'
-                : 'border-amber-200 bg-amber-50 text-amber-800'
-            }`}
-          >
-            {totalWeight === 100 ? (
-              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+
+          <div className="flex flex-wrap items-center gap-2">
+            {form.aspects.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAllAspectsExpanded(!allExpanded)}
+                className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-surface-border px-2.5 text-xs font-semibold text-content-muted transition-colors hover:bg-surface-muted hover:text-content-main"
+              >
+                {allExpanded ? (
+                  <>
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    Tutup Semua
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    Buka Semua
+                  </>
+                )}
+              </button>
             )}
-            Total Bobot: {totalWeight}% {totalWeight === 100 ? '(Pas)' : '(Harus 100%)'}
-          </span>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold ${
+                totalWeight === 100
+                  ? 'border-green-200 bg-green-50 text-green-700'
+                  : totalWeight > 100
+                  ? 'border-red-200 bg-red-50 text-red-700'
+                  : 'border-amber-200 bg-amber-50 text-amber-800'
+              }`}
+            >
+              {totalWeight === 100 ? (
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              Total Bobot: {totalWeight}% {totalWeight === 100 ? '(Pas)' : '(Harus 100%)'}
+            </span>
+          </div>
         </div>
         <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-surface-muted">
           <div
@@ -580,105 +683,156 @@ export default function InstrumentsPage() {
         </div>
       </section>
 
-      {/* Daftar Kartu Aspek */}
+      {/* Daftar Kartu Aspek (Accordion) */}
       <div className="space-y-4">
-        {form.aspects.map((aspect, aspIdx) => (
-          <section
-            key={aspIdx}
-            className="rounded-xl border border-surface-border bg-surface p-5 shadow-sm sm:p-6 space-y-5"
-          >
-            <div className="flex flex-col gap-3 border-b border-surface-border pb-4 sm:flex-row sm:items-end">
-              <div className="flex-1">
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-content-muted">
-                  Aspek {aspIdx + 1}
-                </label>
-                <input
-                  value={aspect.name}
-                  onChange={(e) => updateAspect(aspIdx, 'name', e.target.value)}
-                  placeholder="Contoh: Kompetensi Pedagogik"
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm font-medium text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-                />
-              </div>
-              <div className="w-full sm:w-32">
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-content-muted">
-                  Bobot (%)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="100"
-                  value={aspect.weight}
-                  onChange={(e) => updateAspect(aspIdx, 'weight', Number(e.target.value))}
-                  className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm font-bold text-primary focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => removeAspect(aspIdx)}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3.5 text-xs font-semibold text-status-danger transition-colors hover:bg-red-50"
-              >
-                <Trash2 className="h-4 w-4" aria-hidden="true" />
-                Hapus Aspek
-              </button>
-            </div>
+        {form.aspects.map((aspect, aspIdx) => {
+          const isOpen = Boolean(expandedAspects[aspIdx]);
 
-            {/* Indikator */}
-            <div className="space-y-4 pl-0 sm:border-l-2 sm:border-surface-border sm:pl-5">
-              {aspect.indicators.map((ind, indIdx) => (
-                <div
-                  key={indIdx}
-                  className="rounded-lg border border-surface-border bg-surface-bg p-4 space-y-3"
+          return (
+            <section
+              key={aspIdx}
+              className="overflow-hidden rounded-xl border border-surface-border bg-surface shadow-sm"
+            >
+              {/* Header Accordion */}
+              <div className="flex items-center justify-between gap-3 bg-surface-bg/70 px-4 py-3 sm:px-5">
+                <button
+                  type="button"
+                  onClick={() => toggleAspect(aspIdx)}
+                  aria-expanded={isOpen}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <span className="shrink-0 text-xs font-bold text-primary">
-                      {aspIdx + 1}.{indIdx + 1}
-                    </span>
-                    <input
-                      value={ind.name}
-                      onChange={(e) => updateIndicator(aspIdx, indIdx, 'name', e.target.value)}
-                      placeholder={`Nama indikator ${indIdx + 1}`}
-                      className="min-h-[42px] flex-1 rounded-lg border border-slate-300 bg-surface px-3 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-                    />
+                  <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary text-xs font-bold text-white">
+                    {aspIdx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-content-main">
+                      {aspect.name || `Aspek ${aspIdx + 1} (Belum diberi nama)`}
+                    </p>
+                    <p className="text-xs text-content-muted">
+                      Bobot <strong className="text-primary">{aspect.weight || 0}%</strong> ·{' '}
+                      {aspect.indicators.length} indikator
+                    </p>
+                  </div>
+                  <span className="rounded-md p-1 text-content-muted">
+                    {isOpen ? (
+                      <ChevronUp className="h-5 w-5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-5 w-5" aria-hidden="true" />
+                    )}
+                  </span>
+                </button>
+              </div>
+
+              {/* Body Accordion */}
+              {isOpen && (
+                <div className="space-y-5 border-t border-surface-border p-5 sm:p-6">
+                  <div className="flex flex-col gap-3 border-b border-surface-border pb-4 sm:flex-row sm:items-end">
+                    <div className="flex-1">
+                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-content-muted">
+                        Nama Aspek
+                      </label>
+                      <input
+                        value={aspect.name}
+                        onChange={(e) => updateAspect(aspIdx, 'name', e.target.value)}
+                        placeholder="Contoh: Kompetensi Pedagogik"
+                        className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm font-medium text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+                      />
+                    </div>
+                    <div className="w-full sm:w-32">
+                      <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-content-muted">
+                        Bobot (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        value={aspect.weight}
+                        onChange={(e) => updateAspect(aspIdx, 'weight', Number(e.target.value))}
+                        className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm font-bold text-primary focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+                      />
+                    </div>
                     <button
                       type="button"
-                      onClick={() => removeIndicator(aspIdx, indIdx)}
-                      aria-label={`Hapus indikator ${indIdx + 1}`}
-                      className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-status-danger hover:bg-red-50"
+                      onClick={() => removeAspect(aspIdx)}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-red-200 px-3.5 text-xs font-semibold text-status-danger transition-colors hover:bg-red-50"
                     >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      Hapus
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      Hapus Aspek
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                    {[1, 2, 3, 4].map((score) => (
-                      <div key={score}>
-                        <label className="mb-1 block text-[11px] font-semibold text-content-muted">
-                          {RUBRIC_LABELS[score].label}
-                        </label>
-                        <input
-                          value={ind.rubric?.[score] || ''}
-                          onChange={(e) => updateRubric(aspIdx, indIdx, score, e.target.value)}
-                          placeholder={`Deskripsi rubrik skor ${score}...`}
-                          className={`min-h-[38px] w-full rounded-lg border bg-surface px-3 text-xs text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${RUBRIC_LABELS[score].border}`}
-                        />
+                  {/* Indikator */}
+                  <div className="space-y-4 pl-0 sm:border-l-2 sm:border-surface-border sm:pl-5">
+                    {aspect.indicators.map((ind, indIdx) => (
+                      <div
+                        key={indIdx}
+                        className="rounded-lg border border-surface-border bg-surface-bg p-4 space-y-3"
+                      >
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <span className="shrink-0 text-xs font-bold text-primary">
+                            {aspIdx + 1}.{indIdx + 1}
+                          </span>
+                          <input
+                            value={ind.name}
+                            onChange={(e) => updateIndicator(aspIdx, indIdx, 'name', e.target.value)}
+                            placeholder={`Nama indikator ${indIdx + 1}`}
+                            className="min-h-[42px] flex-1 rounded-lg border border-slate-300 bg-surface px-3 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+                          />
+                          <div className="flex items-center gap-1 self-end sm:self-auto">
+                            <button
+                              type="button"
+                              onClick={() => duplicateIndicator(aspIdx, indIdx)}
+                              title="Duplikat indikator"
+                              aria-label={`Duplikat indikator ${indIdx + 1}`}
+                              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg border border-surface-border bg-surface px-2.5 text-xs font-semibold text-content-muted hover:bg-surface-muted hover:text-content-main"
+                            >
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span className="sm:hidden">Salin</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeIndicator(aspIdx, indIdx)}
+                              aria-label={`Hapus indikator ${indIdx + 1}`}
+                              className="inline-flex min-h-[38px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-status-danger hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Hapus</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          {[1, 2, 3, 4].map((score) => (
+                            <div key={score}>
+                              <label className="mb-1 block text-[11px] font-semibold text-content-muted">
+                                {RUBRIC_LABELS[score].label}
+                              </label>
+                              <input
+                                value={ind.rubric?.[score] || ''}
+                                onChange={(e) => updateRubric(aspIdx, indIdx, score, e.target.value)}
+                                placeholder={`Deskripsi rubrik skor ${score}...`}
+                                className={`min-h-[38px] w-full rounded-lg border bg-surface px-3 text-xs text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${RUBRIC_LABELS[score].border}`}
+                              />
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     ))}
+
+                    <button
+                      type="button"
+                      onClick={() => addIndicator(aspIdx)}
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-primary transition-colors hover:bg-surface-muted hover:text-primary-hover"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Tambah Indikator
+                    </button>
                   </div>
                 </div>
-              ))}
-
-              <button
-                type="button"
-                onClick={() => addIndicator(aspIdx)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-primary transition-colors hover:bg-surface-muted hover:text-primary-hover"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Tambah Indikator
-              </button>
-            </div>
-          </section>
-        ))}
+              )}
+            </section>
+          );
+        })}
 
         <button
           type="button"
@@ -705,11 +859,16 @@ export default function InstrumentsPage() {
             >
               Total bobot: {totalWeight}%
             </span>
+            {isDirty && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200">
+                Belum disimpan
+              </span>
+            )}
           </div>
 
           <button
             type="button"
-            disabled={saving || totalWeight !== 100}
+            disabled={saving || totalWeight !== 100 || Boolean(thresholdWarning)}
             onClick={handleSave}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white shadow-sm transition-colors duration-200 hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
           >

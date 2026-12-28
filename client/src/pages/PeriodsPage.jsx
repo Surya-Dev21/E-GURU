@@ -12,6 +12,7 @@ import {
   Lock,
   PlayCircle,
   Plus,
+  Search,
   X,
 } from 'lucide-react';
 import api, { getErrorMessage } from '../lib/api';
@@ -32,16 +33,19 @@ const STATUS_META = {
     label: 'Aktif',
     icon: PlayCircle,
     badgeClass: 'border-green-200 bg-green-50 text-green-700',
+    cardAccent: 'border-l-4 border-l-status-success',
   },
   draft: {
     label: 'Draf',
     icon: Clock,
     badgeClass: 'border-amber-200 bg-amber-50 text-amber-800',
+    cardAccent: 'border-l-4 border-l-status-warning',
   },
   closed: {
     label: 'Ditutup',
     icon: Lock,
     badgeClass: 'border-surface-border bg-surface-muted text-content-muted',
+    cardAccent: '',
   },
 };
 
@@ -74,9 +78,11 @@ export default function PeriodsPage() {
   const [instruments, setInstruments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [modalError, setModalError] = useState('');
   const [toast, setToast] = useState(null);
 
   const [statusFilter, setStatusFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -89,6 +95,7 @@ export default function PeriodsPage() {
 
   const [confirmAction, setConfirmAction] = useState(null); // { period, newStatus }
   const [updatingId, setUpdatingId] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const showToast = useCallback((type, text) => {
     setToast({ type, text });
@@ -124,9 +131,17 @@ export default function PeriodsPage() {
   }, [periods]);
 
   const filteredPeriods = useMemo(() => {
-    if (statusFilter === 'all') return periods;
-    return periods.filter((p) => p.status === statusFilter);
-  }, [periods, statusFilter]);
+    const q = search.trim().toLowerCase();
+    return periods.filter((p) => {
+      const matchesStatus = statusFilter === 'all' || p.status === statusFilter;
+      if (!matchesStatus) return false;
+      if (!q) return true;
+      return (
+        (p.schoolYear || '').toLowerCase().includes(q) ||
+        (p.instrument?.name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [periods, statusFilter, search]);
 
   const openCreateModal = () => {
     const activeInst = instruments.find((i) => i.status === 'active') || instruments[0];
@@ -137,13 +152,13 @@ export default function PeriodsPage() {
       status: 'draft',
     });
     setFieldErrors({});
-    setError('');
+    setModalError('');
     setModalOpen(true);
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    setError('');
+    setModalError('');
 
     const parsed = periodSchema.safeParse(form);
     if (!parsed.success) {
@@ -164,7 +179,7 @@ export default function PeriodsPage() {
       showToast('success', `Periode ${parsed.data.schoolYear} (${parsed.data.date}) berhasil dibuat.`);
       await load();
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Gagal membuat periode.');
+      setModalError(err.response?.data?.error?.message || 'Gagal membuat periode.');
     } finally {
       setSubmitting(false);
     }
@@ -200,6 +215,8 @@ export default function PeriodsPage() {
   };
 
   const handleDownloadRecap = async (period) => {
+    if (downloadingId) return;
+    setDownloadingId(period.id);
     try {
       const res = await api.get(`/periods/${period.id}/recap-excel`, { responseType: 'blob' });
       const url = window.URL.createObjectURL(new Blob([res.data]));
@@ -212,8 +229,11 @@ export default function PeriodsPage() {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
+      showToast('success', `Rekap Excel periode ${period.schoolYear} berhasil diunduh.`);
     } catch (err) {
       showToast('error', await getErrorMessage(err, 'Gagal mengunduh rekap Excel.'));
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -327,37 +347,63 @@ export default function PeriodsPage() {
         </div>
       </section>
 
-      {/* Filter Tab Status */}
-      <div className="flex flex-wrap gap-1.5 rounded-lg border border-surface-border bg-surface p-1 w-fit">
-        {[
-          { id: 'all', label: 'Semua', count: counts.all },
-          { id: 'open', label: 'Aktif', count: counts.open },
-          { id: 'draft', label: 'Draf', count: counts.draft },
-          { id: 'closed', label: 'Ditutup', count: counts.closed },
-        ].map((tab) => {
-          const active = statusFilter === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setStatusFilter(tab.id)}
-              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors duration-150 ${
-                active
-                  ? 'bg-primary text-white shadow-sm'
-                  : 'text-content-muted hover:text-content-main'
-              }`}
-            >
-              {tab.label}
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[11px] ${
-                  active ? 'bg-white/20 text-white' : 'bg-surface-muted text-content-muted'
+      {/* Toolbar Pencarian & Filter Tab Status */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-1.5 rounded-lg border border-surface-border bg-surface p-1 w-fit">
+          {[
+            { id: 'all', label: 'Semua', count: counts.all },
+            { id: 'open', label: 'Aktif', count: counts.open },
+            { id: 'draft', label: 'Draf', count: counts.draft },
+            { id: 'closed', label: 'Ditutup', count: counts.closed },
+          ].map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-md px-3 text-xs font-semibold transition-colors duration-150 ${
+                  active
+                    ? 'bg-primary text-white shadow-sm'
+                    : 'text-content-muted hover:text-content-main'
                 }`}
               >
-                {tab.count}
-              </span>
+                {tab.label}
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] ${
+                    active ? 'bg-white/20 text-white' : 'bg-surface-muted text-content-muted'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full sm:max-w-xs">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-content-muted"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari tahun ajaran atau instrumen..."
+            className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-surface pl-10 pr-9 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Hapus pencarian"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-content-muted hover:bg-surface-muted"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-          );
-        })}
+          )}
+        </div>
       </div>
 
       {/* Daftar Periode */}
@@ -365,14 +411,16 @@ export default function PeriodsPage() {
         <div className="rounded-xl border border-surface-border bg-surface p-10 text-center">
           <Calendar className="mx-auto h-10 w-10 text-content-muted" aria-hidden="true" />
           <h2 className="mt-3 text-base font-semibold text-content-main">
-            {periods.length === 0 ? 'Belum ada periode penilaian' : 'Tidak ada periode pada status ini'}
+            {periods.length === 0
+              ? 'Belum ada periode penilaian'
+              : 'Tidak ada periode yang sesuai filter'}
           </h2>
           <p className="mt-1 text-sm text-content-muted">
             {periods.length === 0
               ? 'Buat periode baru untuk mulai membuka penilaian kinerja guru.'
-              : 'Pilih tab status lain untuk melihat daftar periode.'}
+              : 'Coba ubah kata kunci pencarian atau pilih tab status lain.'}
           </p>
-          {periods.length === 0 && (
+          {periods.length === 0 ? (
             <button
               type="button"
               onClick={openCreateModal}
@@ -381,6 +429,19 @@ export default function PeriodsPage() {
               <Plus className="h-4 w-4" aria-hidden="true" />
               Buat Periode
             </button>
+          ) : (
+            (search || statusFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setStatusFilter('all');
+                }}
+                className="mt-4 inline-flex min-h-[40px] items-center rounded-lg border border-surface-border px-4 text-sm font-semibold text-primary hover:bg-surface-muted"
+              >
+                Reset Filter
+              </button>
+            )
           )}
         </div>
       ) : (
@@ -389,11 +450,12 @@ export default function PeriodsPage() {
             const meta = STATUS_META[p.status] || STATUS_META.draft;
             const StatusIcon = meta.icon;
             const isUpdating = updatingId === p.id;
+            const isDownloading = downloadingId === p.id;
 
             return (
               <div
                 key={p.id}
-                className="flex flex-col gap-4 rounded-xl border border-surface-border bg-surface p-5 shadow-sm transition-colors duration-150 hover:border-slate-300 sm:flex-row sm:items-center sm:justify-between"
+                className={`flex flex-col gap-4 rounded-xl border border-surface-border bg-surface p-5 shadow-sm transition-all duration-150 hover:border-slate-300 hover:shadow-md sm:flex-row sm:items-center sm:justify-between ${meta.cardAccent}`}
               >
                 <div className="flex items-start gap-3.5">
                   <span
@@ -427,7 +489,10 @@ export default function PeriodsPage() {
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-content-muted">
                       <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>
-                        Instrumen: <strong className="font-medium text-content-main">{p.instrument?.name || '—'}</strong>
+                        Instrumen:{' '}
+                        <strong className="font-medium text-content-main">
+                          {p.instrument?.name || '—'}
+                        </strong>
                       </span>
                     </p>
                   </div>
@@ -436,11 +501,16 @@ export default function PeriodsPage() {
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    disabled={isDownloading}
                     onClick={() => handleDownloadRecap(p)}
-                    className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg border border-surface-border bg-surface px-4 text-sm font-semibold text-content-main transition-colors duration-200 hover:bg-surface-muted"
+                    className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center gap-2 rounded-lg border border-surface-border bg-surface px-4 text-sm font-semibold text-content-main transition-colors duration-200 hover:bg-surface-muted disabled:opacity-60"
                   >
-                    <Download className="h-4 w-4" aria-hidden="true" />
-                    Unduh Rekap Excel
+                    {isDownloading ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                    )}
+                    {isDownloading ? 'Mengunduh...' : 'Unduh Rekap Excel'}
                   </button>
                   {p.status !== 'open' && (
                     <button
@@ -487,110 +557,118 @@ export default function PeriodsPage() {
         titleId="create-period-title"
         closeDisabled={submitting}
       >
-            <form onSubmit={handleCreate} noValidate className="space-y-4">
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  Tahun Ajaran
-                </label>
-                <input
-                  placeholder="2026/2027"
-                  value={form.schoolYear}
-                  onChange={(e) => {
-                    setForm({ ...form, schoolYear: e.target.value });
-                    if (fieldErrors.schoolYear) {
-                      setFieldErrors((prev) => ({ ...prev, schoolYear: undefined }));
-                    }
-                  }}
-                  className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${
-                    fieldErrors.schoolYear
-                      ? 'border-status-danger focus:ring-status-danger/15'
-                      : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
-                  }`}
-                />
-                {fieldErrors.schoolYear && (
-                  <p className="mt-1 text-xs font-medium text-status-danger">
-                    {fieldErrors.schoolYear}
-                  </p>
-                )}
-              </div>
+        {modalError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-700"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-status-danger" aria-hidden="true" />
+            <span>{modalError}</span>
+          </div>
+        )}
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  Tanggal Penilaian
-                </label>
-                <input
-                  type="date"
-                  value={form.date}
-                  onChange={(e) => {
-                    setForm({ ...form, date: e.target.value });
-                    if (fieldErrors.date) {
-                      setFieldErrors((prev) => ({ ...prev, date: undefined }));
-                    }
-                  }}
-                  className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main focus:outline-none focus:ring-2 ${
-                    fieldErrors.date
-                      ? 'border-status-danger focus:ring-status-danger/15'
-                      : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
-                  }`}
-                />
-                {fieldErrors.date && (
-                  <p className="mt-1 text-xs font-medium text-status-danger">
-                    {fieldErrors.date}
-                  </p>
-                )}
-              </div>
+        <form onSubmit={handleCreate} noValidate className="space-y-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">
+              Tahun Ajaran
+            </label>
+            <input
+              placeholder="2026/2027"
+              value={form.schoolYear}
+              onChange={(e) => {
+                setForm({ ...form, schoolYear: e.target.value });
+                if (fieldErrors.schoolYear) {
+                  setFieldErrors((prev) => ({ ...prev, schoolYear: undefined }));
+                }
+              }}
+              className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main placeholder:text-content-muted focus:outline-none focus:ring-2 ${
+                fieldErrors.schoolYear
+                  ? 'border-status-danger focus:ring-status-danger/15'
+                  : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
+              }`}
+            />
+            {fieldErrors.schoolYear && (
+              <p className="mt-1 text-xs font-medium text-status-danger">
+                {fieldErrors.schoolYear}
+              </p>
+            )}
+          </div>
 
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-content-main">
-                  Instrumen Penilaian
-                </label>
-                <select
-                  value={form.instrumentId}
-                  onChange={(e) => {
-                    setForm({ ...form, instrumentId: e.target.value });
-                    if (fieldErrors.instrumentId) {
-                      setFieldErrors((prev) => ({ ...prev, instrumentId: undefined }));
-                    }
-                  }}
-                  className={`min-h-[44px] w-full rounded-lg border bg-surface px-3.5 text-sm text-content-main focus:outline-none focus:ring-2 ${
-                    fieldErrors.instrumentId
-                      ? 'border-status-danger focus:ring-status-danger/15'
-                      : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
-                  }`}
-                >
-                  <option value="">Pilih instrumen...</option>
-                  {instruments.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.name}
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors.instrumentId && (
-                  <p className="mt-1 text-xs font-medium text-status-danger">
-                    {fieldErrors.instrumentId}
-                  </p>
-                )}
-              </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">
+              Tanggal Penilaian
+            </label>
+            <input
+              type="date"
+              value={form.date}
+              onChange={(e) => {
+                setForm({ ...form, date: e.target.value });
+                if (fieldErrors.date) {
+                  setFieldErrors((prev) => ({ ...prev, date: undefined }));
+                }
+              }}
+              className={`min-h-[44px] w-full rounded-lg border px-3.5 text-sm text-content-main focus:outline-none focus:ring-2 ${
+                fieldErrors.date
+                  ? 'border-status-danger focus:ring-status-danger/15'
+                  : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
+              }`}
+            />
+            {fieldErrors.date && (
+              <p className="mt-1 text-xs font-medium text-status-danger">{fieldErrors.date}</p>
+            )}
+          </div>
 
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-surface-border px-4 text-sm font-semibold text-content-main hover:bg-surface-muted disabled:opacity-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
-                >
-                  {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  {submitting ? 'Menyimpan...' : 'Simpan'}
-                </button>
-              </div>
-            </form>
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-content-main">
+              Instrumen Penilaian
+            </label>
+            <select
+              value={form.instrumentId}
+              onChange={(e) => {
+                setForm({ ...form, instrumentId: e.target.value });
+                if (fieldErrors.instrumentId) {
+                  setFieldErrors((prev) => ({ ...prev, instrumentId: undefined }));
+                }
+              }}
+              className={`min-h-[44px] w-full rounded-lg border bg-surface px-3.5 text-sm text-content-main focus:outline-none focus:ring-2 ${
+                fieldErrors.instrumentId
+                  ? 'border-status-danger focus:ring-status-danger/15'
+                  : 'border-slate-300 focus:border-primary-hover focus:ring-primary-hover/15'
+              }`}
+            >
+              <option value="">Pilih instrumen...</option>
+              {instruments.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.name} ({i.status})
+                </option>
+              ))}
+            </select>
+            {fieldErrors.instrumentId && (
+              <p className="mt-1 text-xs font-medium text-status-danger">
+                {fieldErrors.instrumentId}
+              </p>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              disabled={submitting}
+              className="inline-flex min-h-[44px] items-center rounded-lg border border-surface-border px-4 text-sm font-semibold text-content-main hover:bg-surface-muted disabled:opacity-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-primary px-5 text-sm font-semibold text-white transition-colors duration-200 hover:bg-primary-hover disabled:opacity-60"
+            >
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+              {submitting ? 'Menyimpan...' : 'Simpan'}
+            </button>
+          </div>
+        </form>
       </Modal>
 
       {/* Modal Konfirmasi Buka / Tutup Periode */}
