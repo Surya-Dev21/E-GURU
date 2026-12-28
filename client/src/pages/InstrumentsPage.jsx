@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   AlertCircle,
+  Archive,
   CheckCircle2,
   FileSpreadsheet,
   Layers,
@@ -12,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import api from '../lib/api';
+import AlertDialog from '../components/AlertDialog';
 
 const emptyAspect = () => ({
   name: '',
@@ -61,6 +63,8 @@ export default function InstrumentsPage() {
   const [error, setError] = useState('');
   const [toast, setToast] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [statusAction, setStatusAction] = useState(null); // { type, instrument }
+  const [statusSubmitting, setStatusSubmitting] = useState(false);
 
   const showToast = useCallback((type, text) => {
     setToast({ type, text });
@@ -206,7 +210,19 @@ export default function InstrumentsPage() {
       setError(`Total bobot aspek harus tepat 100%. Saat ini: ${totalWeight}%`);
       return;
     }
+
+    // Confirm before saving a used instrument (will create a new version)
+    if (selectedInstrument && (selectedInstrument._count?.periods || 0) > 0) {
+      setStatusAction({ type: 'new-version', instrument: selectedInstrument });
+      return;
+    }
+
+    await performSave();
+  };
+
+  const performSave = async () => {
     setSaving(true);
+    setError('');
     try {
       const payload = {
         name: form.name.trim(),
@@ -229,11 +245,16 @@ export default function InstrumentsPage() {
 
       if (selectedId) {
         const res = await api.put(`/instruments/${selectedId}`, payload);
-        showToast('success', res.data.message || 'Instrumen berhasil diperbarui.');
+        const msg =
+          res.data.message ||
+          (res.status === 201
+            ? 'Versi instrumen baru berhasil dibuat (Draf).'
+            : 'Instrumen berhasil diperbarui.');
+        showToast('success', msg);
         load(res.data.instrument?.id || selectedId);
       } else {
         const res = await api.post('/instruments', payload);
-        showToast('success', 'Instrumen baru berhasil dibuat.');
+        showToast('success', 'Instrumen baru berhasil dibuat (Draf). Aktifkan bila siap dipakai.');
         load(res.data.instrument?.id);
       }
     } catch (err) {
@@ -242,6 +263,34 @@ export default function InstrumentsPage() {
       showToast('error', msg);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleStatusAction = async () => {
+    if (!statusAction || statusAction.type === 'new-version') return;
+    const { type, instrument } = statusAction;
+    setStatusSubmitting(true);
+    try {
+      if (type === 'delete') {
+        const res = await api.delete(`/instruments/${instrument.id}`);
+        showToast('success', res.data.message || 'Instrumen draf berhasil dihapus.');
+        setSelectedId(null);
+        setStatusAction(null);
+        load();
+      } else {
+        const status = type === 'activate' ? 'active' : 'archived';
+        const res = await api.patch(`/instruments/${instrument.id}/status`, { status });
+        showToast('success', res.data.message || 'Status instrumen berhasil diubah.');
+        setStatusAction(null);
+        load(res.data.instrument?.id || instrument.id);
+      }
+    } catch (err) {
+      const msg = err.response?.data?.error?.message || 'Gagal memperbarui status instrumen.';
+      setError(msg);
+      showToast('error', msg);
+      setStatusAction(null);
+    } finally {
+      setStatusSubmitting(false);
     }
   };
 
@@ -363,7 +412,7 @@ export default function InstrumentsPage() {
           </div>
 
           {selectedInstrument ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-md border border-surface-border bg-surface-bg px-2.5 py-1 text-xs font-semibold text-content-muted">
                 Versi {selectedInstrument.version}
               </span>
@@ -374,11 +423,54 @@ export default function InstrumentsPage() {
               >
                 {selectedInstrument.status}
               </span>
+              {selectedInstrument._count?.periods > 0 && (
+                <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-content-muted">
+                  Dipakai {selectedInstrument._count.periods} periode
+                </span>
+              )}
+
+              {selectedInstrument.status !== 'active' && (
+                <button
+                  type="button"
+                  onClick={() => setStatusAction({ type: 'activate', instrument: selectedInstrument })}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-status-success px-3 text-xs font-semibold text-white hover:opacity-90"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Aktifkan
+                </button>
+              )}
+              {selectedInstrument.status !== 'archived' && (
+                <button
+                  type="button"
+                  onClick={() => setStatusAction({ type: 'archive', instrument: selectedInstrument })}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-surface-border px-3 text-xs font-semibold text-content-main hover:bg-surface-muted"
+                >
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  Arsipkan
+                </button>
+              )}
+              {selectedInstrument.status === 'draft' && (selectedInstrument._count?.periods || 0) === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStatusAction({ type: 'delete', instrument: selectedInstrument })}
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-red-200 px-3 text-xs font-semibold text-status-danger hover:bg-red-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Hapus Draf
+                </button>
+              )}
             </div>
           ) : (
             <span className="inline-flex w-fit rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-semibold text-primary">
               Draf Baru
             </span>
+          )}
+          {selectedInstrument && (selectedInstrument._count?.periods || 0) > 0 && (
+            <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              Instrumen ini sudah dipakai di {selectedInstrument._count.periods} periode. Perubahan aspek/indikator
+              tidak akan menimpa instrumen lama; sistem akan membuat <strong>versi baru berstatus Draf</strong>.
+              Periode yang sudah berjalan tetap aman. Aktifkan versi baru hanya jika ingin dipakai pada periode baru.
+            </p>
           )}
         </div>
       </section>
@@ -643,6 +735,52 @@ export default function InstrumentsPage() {
           </button>
         </div>
       </div>
+
+      {/* Dialog Konfirmasi */}
+      <AlertDialog
+        open={!!statusAction}
+        onClose={() => !statusSubmitting && setStatusAction(null)}
+        title={
+          statusAction?.type === 'activate'
+            ? 'Aktifkan Instrumen'
+            : statusAction?.type === 'archive'
+            ? 'Arsipkan Instrumen'
+            : statusAction?.type === 'delete'
+            ? 'Hapus Instrumen Draf'
+            : 'Simpan sebagai Versi Baru'
+        }
+        message={
+          statusAction?.type === 'activate'
+            ? `Aktifkan "${statusAction.instrument?.name}"? Instrumen aktif lain akan otomatis diarsipkan. Periode yang sudah berjalan tetap memakai instrumen lamanya.`
+            : statusAction?.type === 'archive'
+            ? `Arsipkan "${statusAction.instrument?.name}"? Instrumen arsip tidak bisa dipilih untuk periode baru, tetapi data periode lama tetap aman.`
+            : statusAction?.type === 'delete'
+            ? `Hapus draf "${statusAction.instrument?.name}"? Tindakan ini tidak dapat dibatalkan.`
+            : `Instrumen "${statusAction?.instrument?.name}" sudah dipakai di periode. Sistem akan membuat versi baru berstatus Draf (data lama aman). Lanjutkan?`
+        }
+        variant={statusAction?.type === 'delete' ? 'danger' : statusAction?.type === 'new-version' ? 'warning' : 'info'}
+        confirmText={
+          statusSubmitting
+            ? 'Memproses...'
+            : statusAction?.type === 'activate'
+            ? 'Aktifkan'
+            : statusAction?.type === 'archive'
+            ? 'Arsipkan'
+            : statusAction?.type === 'delete'
+            ? 'Hapus'
+            : 'Buat Versi Baru'
+        }
+        cancelText="Batal"
+        showCancel
+        onConfirm={async () => {
+          if (statusAction?.type === 'new-version') {
+            setStatusAction(null);
+            await performSave();
+            return;
+          }
+          await handleStatusAction();
+        }}
+      />
     </div>
   );
 }

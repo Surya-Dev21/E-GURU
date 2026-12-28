@@ -29,3 +29,7 @@ export const instrumentSchema = z.object({
 }, {
   message: 'Total bobot aspek wajib tepat 100%',
 });
+
+export const instrumentStatusSchema = z.object({
+  status: z.enum(['draft', 'active', 'archived']),
+});

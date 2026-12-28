@@ -9,6 +9,9 @@ export async function getInstruments(req, res, next) {
           include: { indicators: true },
           orderBy: { sortOrder: 'asc' },
         },
+        _count: {
+          select: { periods: true },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -62,27 +65,33 @@ export async function createInstrument(req, res, next) {
 export async function updateInstrument(req, res, next) {
   try {
     const id = Number(req.params.id);
-    const { name, predicateThresholds, aspects, status } = req.body;
+    const { name, predicateThresholds, aspects } = req.body;
+
+    const existing = await prisma.instrument.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Instrumen tidak ditemukan.' },
+      });
+    }
 
     // Check if instrument is used in any period
     const usedCount = await prisma.period.count({ where: { instrumentId: id } });
 
     if (usedCount > 0) {
       // Per rule: "Instrumen yang sudah dipakai tidak bisa diubah, buat versi baru."
-      // Let's create a new version of the instrument instead of modifying the existing one.
-      const oldInst = await prisma.instrument.findUnique({ where: { id } });
+      const baseName = existing.name.split(' (v')[0];
       const latestVersion = await prisma.instrument.aggregate({
         _max: { version: true },
-        where: { name: { startsWith: oldInst.name.split(' (v')[0] } },
+        where: { name: { startsWith: baseName } },
       });
-      const newVersion = (latestVersion._max.version || oldInst.version) + 1;
+      const newVersion = (latestVersion._max.version || existing.version) + 1;
 
       const newInstrument = await prisma.instrument.create({
         data: {
-          name: `${oldInst.name.split(' (v')[0]} (v${newVersion})`,
+          name: `${baseName} (v${newVersion})`,
           version: newVersion,
-          status: status || 'draft',
-          predicateThresholds: predicateThresholds || oldInst.predicateThresholds,
+          status: 'draft',
+          predicateThresholds: predicateThresholds || existing.predicateThresholds,
           aspects: {
             create: aspects.map((asp, idx) => ({
               name: asp.name,
@@ -98,7 +107,10 @@ export async function updateInstrument(req, res, next) {
             })),
           },
         },
-        include: { aspects: { include: { indicators: true } } },
+        include: {
+          aspects: { include: { indicators: true } },
+          _count: { select: { periods: true } },
+        },
       });
 
       await logAudit({
@@ -111,11 +123,11 @@ export async function updateInstrument(req, res, next) {
 
       return res.status(201).json({
         instrument: newInstrument,
-        message: 'Instrumen lama sudah dipakai dalam periode, sehingga dibuat versi baru otomatis.',
+        message: `Instrumen lama sudah dipakai di ${usedCount} periode, sehingga dibuat versi baru v${newVersion} (Draf). Klik tombol Aktifkan untuk menggunakannya pada periode baru.`,
       });
     }
 
-    // If not used, update directly or delete & recreate aspects
+    // If not used, update directly while preserving current status
     await prisma.indicator.deleteMany({
       where: { aspect: { instrumentId: id } },
     });
@@ -127,7 +139,7 @@ export async function updateInstrument(req, res, next) {
       where: { id },
       data: {
         name,
-        status: status || 'draft',
+        status: existing.status,
         predicateThresholds: predicateThresholds || { sangatBaik: 87.50, baik: 62.50, cukup: 37.50 },
         aspects: {
           create: aspects.map((asp, idx) => ({
@@ -144,7 +156,10 @@ export async function updateInstrument(req, res, next) {
           })),
         },
       },
-      include: { aspects: { include: { indicators: true } } },
+      include: {
+        aspects: { include: { indicators: true } },
+        _count: { select: { periods: true } },
+      },
     });
 
     await logAudit({
@@ -155,6 +170,109 @@ export async function updateInstrument(req, res, next) {
     });
 
     res.json({ instrument });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function updateInstrumentStatus(req, res, next) {
+  try {
+    const id = Number(req.params.id);
+    const { status } = req.body;
+
+    const existing = await prisma.instrument.findUnique({ where: { id } });
+    if (!existing) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Instrumen tidak ditemukan.' },
+      });
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (status === 'active') {
+        await tx.instrument.updateMany({
+          where: { status: 'active', id: { not: id } },
+          data: { status: 'archived' },
+        });
+      }
+      return tx.instrument.update({
+        where: { id },
+        data: { status },
+        include: {
+          aspects: {
+            include: { indicators: true },
+            orderBy: { sortOrder: 'asc' },
+          },
+          _count: { select: { periods: true } },
+        },
+      });
+    });
+
+    const action = status === 'active' ? 'ACTIVATE' : status === 'archived' ? 'ARCHIVE' : 'UPDATE_STATUS';
+    await logAudit({
+      userId: req.user.id,
+      action,
+      subjectType: 'Instrument',
+      subjectId: id,
+    });
+
+    const messages = {
+      active: 'Instrumen berhasil diaktifkan. Instrumen aktif sebelumnya (jika ada) otomatis diarsipkan.',
+      archived: 'Instrumen berhasil diarsipkan.',
+      draft: 'Status instrumen diubah menjadi Draf.',
+    };
+
+    res.json({ instrument: updated, message: messages[status] });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function deleteInstrument(req, res, next) {
+  try {
+    const id = Number(req.params.id);
+    const existing = await prisma.instrument.findUnique({
+      where: { id },
+      include: { _count: { select: { periods: true } } },
+    });
+
+    if (!existing) {
+      return res.status(404).json({
+        error: { code: 'NOT_FOUND', message: 'Instrumen tidak ditemukan.' },
+      });
+    }
+
+    if (existing.status !== 'draft') {
+      return res.status(400).json({
+        error: {
+          code: 'INVALID_STATUS',
+          message: 'Hanya instrumen berstatus Draf yang dapat dihapus. Untuk instrumen lain, gunakan Arsipkan.',
+        },
+      });
+    }
+
+    if (existing._count.periods > 0) {
+      return res.status(400).json({
+        error: {
+          code: 'INSTRUMENT_IN_USE',
+          message: 'Instrumen sudah digunakan dalam periode penilaian dan tidak dapat dihapus.',
+        },
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.indicator.deleteMany({ where: { aspect: { instrumentId: id } } });
+      await tx.aspect.deleteMany({ where: { instrumentId: id } });
+      await tx.instrument.delete({ where: { id } });
+    });
+
+    await logAudit({
+      userId: req.user.id,
+      action: 'DELETE',
+      subjectType: 'Instrument',
+      subjectId: id,
+    });
+
+    res.json({ message: 'Instrumen draf berhasil dihapus.' });
   } catch (err) {
     next(err);
   }

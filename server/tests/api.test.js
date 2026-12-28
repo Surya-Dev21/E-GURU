@@ -152,4 +152,64 @@ describe('API Integration & Security Tests', () => {
     expect(reopenRes.status).toBe(200);
     expect(reopenRes.body.assessment.status).toBe('draft');
   });
+
+  it('manages instrument status (single active) and drafts (delete/archive)', async () => {
+    const payload = {
+      name: 'Instrumen Uji Status',
+      predicateThresholds: { sangatBaik: 87.5, baik: 62.5, cukup: 37.5 },
+      aspects: [
+        {
+          name: 'Aspek Uji',
+          weight: 100,
+          indicators: [
+            { name: 'Indikator Uji', rubric: { 1: 'Kurang', 2: 'Cukup', 3: 'Baik', 4: 'Sangat Baik' } },
+          ],
+        },
+      ],
+    };
+
+    const createRes = await request(app)
+      .post('/api/v1/instruments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(payload);
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.instrument.status).toBe('draft');
+
+    const draftId = createRes.body.instrument.id;
+    const activateRes = await request(app)
+      .patch(`/api/v1/instruments/${draftId}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'active' });
+    expect(activateRes.status).toBe(200);
+    expect(activateRes.body.instrument.status).toBe('active');
+
+    const listRes = await request(app)
+      .get('/api/v1/instruments')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listRes.body.instruments.filter((i) => i.status === 'active')).toHaveLength(1);
+
+    // Editing a used instrument creates a new draft version and leaves the original intact
+    const usedUpdateRes = await request(app)
+      .put(`/api/v1/instruments/${activePeriod.instrumentId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ ...payload, name: 'Instrumen Penilaian Kinerja Guru Standar v1' });
+    expect(usedUpdateRes.status).toBe(201);
+    expect(usedUpdateRes.body.instrument.status).toBe('draft');
+
+    // Create another draft and delete it
+    const secondDraftRes = await request(app)
+      .post('/api/v1/instruments')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send(payload);
+    const deleteRes = await request(app)
+      .delete(`/api/v1/instruments/${secondDraftRes.body.instrument.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(deleteRes.status).toBe(200);
+
+    // Active instrument cannot be deleted
+    const deleteActiveRes = await request(app)
+      .delete(`/api/v1/instruments/${draftId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(deleteActiveRes.status).toBe(400);
+  });
 });

@@ -3,7 +3,7 @@ import { login, refresh, logout, changePassword, getMe } from '../controllers/au
 import { getDashboard } from '../controllers/dashboardController.js';
 import { getTeachers, createTeacher, updateTeacher, deleteTeacher, importTeachers } from '../controllers/teacherController.js';
 import { getPeriods, createPeriod, updatePeriod } from '../controllers/periodController.js';
-import { getInstruments, createInstrument, updateInstrument } from '../controllers/instrumentController.js';
+import { getInstruments, createInstrument, updateInstrument, updateInstrumentStatus, deleteInstrument } from '../controllers/instrumentController.js';
 import { getAssessments, getAssessmentDetail, upsertAssessment, finalizeAssessment, reopenAssessment, getReportDocx, getReportExcel, getRecapExcel } from '../controllers/assessmentController.js';
 import { getSettings, updateSettings } from '../controllers/settingController.js';
 import { getUsers, createUser, updateUser, deleteUser } from '../controllers/userController.js';
@@ -13,7 +13,7 @@ import { validate } from '../middlewares/validate.js';
 import { loginSchema, passwordChangeSchema } from '../validators/auth.js';
 import { teacherSchema } from '../validators/teacher.js';
 import { periodSchema } from '../validators/period.js';
-import { instrumentSchema } from '../validators/instrument.js';
+import { instrumentSchema, instrumentStatusSchema } from '../validators/instrument.js';
 import { assessmentSaveSchema, reopenAssessmentSchema } from '../validators/assessment.js';
 import { settingSchema } from '../validators/setting.js';
 import { userSchema } from '../validators/user.js';
@@ -46,6 +46,8 @@ router.put('/periods/:id', authenticateToken, requireAdmin, validate(periodSchem
 router.get('/instruments', authenticateToken, getInstruments);
 router.post('/instruments', authenticateToken, requireAdmin, validate(instrumentSchema), createInstrument);
 router.put('/instruments/:id', authenticateToken, requireAdmin, validate(instrumentSchema), updateInstrument);
+router.patch('/instruments/:id/status', authenticateToken, requireAdmin, validate(instrumentStatusSchema), updateInstrumentStatus);
+router.delete('/instruments/:id', authenticateToken, requireAdmin, deleteInstrument);
 
 // Assessments (Principal / AdminOrPrincipal)
 router.get('/assessments', authenticateToken, getAssessments);
