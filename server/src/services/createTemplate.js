@@ -1,12 +1,17 @@
 import fs from 'fs';
 import path from 'path';
 import PizZip from 'pizzip';
+import { resolveTemplatePath } from './reportService.js';
 
 export function ensureTemplateExists() {
-  const templatePath = path.resolve('templates/laporan-penilaian.docx');
+  const templatePath = resolveTemplatePath();
   if (fs.existsSync(templatePath)) return;
 
-  fs.mkdirSync(path.dirname(templatePath), { recursive: true });
+  try {
+    fs.mkdirSync(path.dirname(templatePath), { recursive: true });
+  } catch {
+    return;
+  }
 
   const zip = new PizZip();
   zip.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -49,5 +54,9 @@ export function ensureTemplateExists() {
 </w:document>`);
 
   const buf = zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' });
-  fs.writeFileSync(templatePath, buf);
+  try {
+    fs.writeFileSync(templatePath, buf);
+  } catch {
+    // Read-only filesystem (e.g. serverless): report generation will surface a clear error.
+  }
 }

@@ -90,7 +90,7 @@ async function main() {
 
   // 36 Teachers (fake data)
   const subjects = ['Matematika', 'Bahasa Indonesia', 'Bahasa Inggris', 'Fisika', 'Kimia', 'Biologi', 'Sejarah', 'Ekonomi', 'Geografi', 'Seni Budaya', 'PJOK', 'Pendidikan Agama'];
-  const statuses = ['ASN', 'Non-ASN'];
+  const statuses = ['Sertifikasi', 'Honorer', 'ASN', 'Non-ASN'];
   
   const teacherList = [];
   for (let i = 1; i <= 36; i++) {

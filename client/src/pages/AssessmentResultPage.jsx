@@ -16,7 +16,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import api from '../lib/api';
+import api, { getErrorMessage } from '../lib/api';
 import Modal from '../components/Modal';
 
 const PREDICATE_STYLES = {
@@ -96,7 +96,7 @@ export default function AssessmentResultPage() {
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Gagal mengunduh laporan DOCX.');
+      setError(await getErrorMessage(err, 'Gagal mengunduh laporan DOCX.'));
     } finally {
       setDownloading(false);
     }
@@ -118,7 +118,7 @@ export default function AssessmentResultPage() {
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setError(err.response?.data?.error?.message || 'Gagal mengunduh laporan Excel.');
+      setError(await getErrorMessage(err, 'Gagal mengunduh laporan Excel.'));
     } finally {
       setDownloadingExcel(false);
     }

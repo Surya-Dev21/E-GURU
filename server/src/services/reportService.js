@@ -3,12 +3,21 @@ import path from 'path';
 import PizZip from 'pizzip';
 import Docxtemplater from 'docxtemplater';
 import prisma from '../config/db.js';
+import { TEMPLATE_DOCX_BASE64 } from './templateDocx.js';
+
+export function resolveTemplatePath() {
+  const candidates = [
+    path.resolve('server/templates/laporan-penilaian.docx'),
+    path.resolve('templates/laporan-penilaian.docx'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || candidates[0];
+}
 
 export async function generateAssessmentReport(assessmentId) {
   const assessment = await prisma.assessment.findUnique({
     where: { id: Number(assessmentId) },
     include: {
-      period: { include: { instrument: { include: { aspects: true } } } },
+      period: { include: { instrument: { include: { aspects: { orderBy: { sortOrder: 'asc' } } } } } },
       teacher: true,
       assessor: true,
     },
@@ -22,25 +31,41 @@ export async function generateAssessmentReport(assessmentId) {
   const snapshot = assessment.snapshot || {};
   const settings = snapshot.settings || {};
   const aspectsData = snapshot.aspects || [];
+  const teacher = snapshot.teacher || assessment.teacher;
+  const formattedDate = new Date(assessment.period.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
   const data = {
+    foundation_name: settings.foundation_name || '',
     school_name: settings.school_name || 'SMA Teladan Bangsa',
     school_address: settings.school_address || '',
-    teacher_name: assessment.teacher.name,
-    employee_number: assessment.teacher.employeeNumber || '-',
-    subject: assessment.teacher.subject,
+    school_contact: settings.school_contact || '',
+    npsn: settings.npsn || '',
+    document_number: settings.document_number || '-',
+    teacher_name: teacher.name,
+    employee_number: teacher.employeeNumber || '-',
+    position: teacher.position || 'Guru',
+    employment_status: teacher.employmentStatus || '-',
+    subject: teacher.subject,
     school_year: assessment.period.schoolYear,
-    assessment_date: new Date(assessment.period.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
-    aspects: aspectsData.map((asp) => ({
+    semester: settings.semester || '-',
+    assessment_date: formattedDate,
+    assessor_name: snapshot.assessorName || assessment.assessor?.name || settings.principal_name || '-',
+    assessor_position: settings.assessor_position || 'Kepala Sekolah',
+    aspects: aspectsData.map((asp, idx) => ({
+      no: idx + 1,
       name: asp.aspectName,
       weight: `${asp.weight}%`,
       score: asp.aspectScore,
       weighted_score: asp.weightedScore,
     })),
+    total_weight: `${aspectsData.reduce((sum, asp) => sum + Number(asp.weight || 0), 0)}%`,
     final_score: assessment.finalScore,
     predicate: assessment.predicate,
+    strengths: assessment.notes || '-',
+    improvements: assessment.recommendation || '-',
     notes: assessment.notes || 'Tidak ada catatan.',
     recommendation: assessment.recommendation || 'Tidak ada rekomendasi.',
+    teacher_response: settings.teacher_response || '-',
     city: settings.city || 'Jakarta',
     date: new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }),
     principal_name: settings.principal_name || 'Kepala Sekolah',
@@ -49,23 +74,14 @@ export async function generateAssessmentReport(assessmentId) {
     chairman_name: settings.chairman_name || 'Ketua Yayasan',
   };
 
-  const templatePath = path.resolve('templates/laporan-penilaian.docx');
-  
-  if (!fs.existsSync(templatePath)) {
-    // If template doesn't exist, create a minimal valid docx structure using pizzip or throw clear error
-    // For now, let's ensure templates directory exists
-    fs.mkdirSync(path.dirname(templatePath), { recursive: true });
-    // We can create a basic xml docx or throw an informative error if missing.
-    // Better yet, let's create a minimal valid docx buffer or template if missing.
-  }
-
   let content;
   try {
-    content = fs.readFileSync(templatePath, 'binary');
-  } catch (_err) {
-    // Fallback: create a dummy zip with word/document.xml if template missing
-    // Or we can generate a basic document.xml template on the fly.
-    throw new Error('Template Laporan DOCX (server/templates/laporan-penilaian.docx) belum tersedia.');
+    const templatePath = resolveTemplatePath();
+    content = fs.existsSync(templatePath)
+      ? fs.readFileSync(templatePath)
+      : Buffer.from(TEMPLATE_DOCX_BASE64, 'base64');
+  } catch {
+    content = Buffer.from(TEMPLATE_DOCX_BASE64, 'base64');
   }
 
   const zip = new PizZip(content);

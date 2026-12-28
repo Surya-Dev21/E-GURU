@@ -8,7 +8,7 @@ import { getAssessments, getAssessmentDetail, upsertAssessment, finalizeAssessme
 import { getSettings, updateSettings } from '../controllers/settingController.js';
 import { getUsers, createUser, updateUser, deleteUser } from '../controllers/userController.js';
 
-import { authenticateToken, requireAdmin, requirePrincipal } from '../middlewares/auth.js';
+import { authenticateToken, requireAdmin, requirePrincipal, requireAdminOrPrincipal } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
 import { loginSchema, passwordChangeSchema } from '../validators/auth.js';
 import { teacherSchema } from '../validators/teacher.js';
@@ -55,7 +55,7 @@ router.post('/assessments/:id/finalize', authenticateToken, requirePrincipal, fi
 router.post('/assessments/:id/reopen', authenticateToken, requirePrincipal, validate(reopenAssessmentSchema), reopenAssessment);
 router.get('/assessments/:id/report', authenticateToken, requirePrincipal, getReportDocx);
 router.get('/assessments/:id/report-excel', authenticateToken, requirePrincipal, getReportExcel);
-router.get('/periods/:periodId/recap-excel', authenticateToken, requirePrincipal, getRecapExcel);
+router.get('/periods/:periodId/recap-excel', authenticateToken, requireAdminOrPrincipal, getRecapExcel);
 
 // Settings (Admin)
 router.get('/settings', authenticateToken, requireAdmin, getSettings);

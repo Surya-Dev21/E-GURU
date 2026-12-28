@@ -65,6 +65,12 @@ describe('API Integration & Security Tests', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(reportRes.status).toBe(403);
 
+    // Pure admin may download the period recap Excel (for master data monitoring)
+    const recapRes = await request(app)
+      .get(`/api/v1/periods/${activePeriod.id}/recap-excel`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(recapRes.status).toBe(200);
+
     // Also dashboard must not leak scoreStats to pure admin
     const dashRes = await request(app)
       .get('/api/v1/dashboard')

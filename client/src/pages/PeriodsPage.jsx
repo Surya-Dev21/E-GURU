@@ -14,7 +14,7 @@ import {
   Plus,
   X,
 } from 'lucide-react';
-import api from '../lib/api';
+import api, { getErrorMessage } from '../lib/api';
 import Modal from '../components/Modal';
 
 const periodSchema = z.object({
@@ -213,7 +213,7 @@ export default function PeriodsPage() {
       link.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      showToast('error', err.response?.data?.error?.message || 'Gagal mengunduh rekap Excel.');
+      showToast('error', await getErrorMessage(err, 'Gagal mengunduh rekap Excel.'));
     }
   };
 

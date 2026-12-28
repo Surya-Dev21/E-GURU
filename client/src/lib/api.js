@@ -77,4 +77,17 @@ api.interceptors.response.use(
   }
 );
 
+export async function getErrorMessage(err, fallback) {
+  const data = err?.response?.data;
+  if (data instanceof Blob) {
+    try {
+      const json = JSON.parse(await data.text());
+      if (json?.error?.message) return json.error.message;
+    } catch {
+      // ignore non-JSON blob
+    }
+  }
+  return data?.error?.message || err?.message || fallback;
+}
+
 export default api;

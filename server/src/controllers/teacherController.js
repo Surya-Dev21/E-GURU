@@ -105,7 +105,7 @@ export async function importTeachers(req, res, next) {
     let count = 0;
     for (const t of teachers) {
       if (!t.name || !t.subject) continue;
-      if (t.employmentStatus !== 'ASN' && t.employmentStatus !== 'Non-ASN') continue;
+      if (!['Sertifikasi', 'Honorer', 'ASN', 'Non-ASN'].includes(t.employmentStatus)) continue;
       await prisma.teacher.create({
         data: {
           name: t.name,

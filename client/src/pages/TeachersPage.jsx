@@ -23,15 +23,17 @@ const teacherSchema = z.object({
   name: z.string().trim().min(1, 'Nama lengkap wajib diisi.'),
   employeeNumber: z.string().trim().optional().nullable(),
   subject: z.string().trim().min(1, 'Mata pelajaran wajib diisi.'),
-  employmentStatus: z.enum(['ASN', 'Non-ASN']),
+  employmentStatus: z.enum(['Sertifikasi', 'Honorer', 'ASN', 'Non-ASN']),
   isActive: z.boolean(),
 });
+
+const EMPLOYMENT_STATUSES = ['Sertifikasi', 'Honorer', 'ASN', 'Non-ASN'];
 
 const INITIAL_FORM = {
   name: '',
   employeeNumber: '',
   subject: '',
-  employmentStatus: 'Non-ASN',
+  employmentStatus: 'Sertifikasi',
   isActive: true,
 };
 
@@ -103,7 +105,7 @@ export default function TeachersPage() {
       name: t.name || '',
       employeeNumber: t.employeeNumber || '',
       subject: t.subject || '',
-      employmentStatus: t.employmentStatus || 'Non-ASN',
+      employmentStatus: t.employmentStatus || 'Sertifikasi',
       isActive: Boolean(t.isActive),
     });
     setFieldErrors({});
@@ -179,7 +181,10 @@ export default function TeachersPage() {
           name,
           employeeNumber: employeeNumber || null,
           subject,
-          employmentStatus: employmentStatus === 'ASN' ? 'ASN' : 'Non-ASN',
+          employmentStatus:
+            EMPLOYMENT_STATUSES.find(
+              (s) => s.toLowerCase() === (employmentStatus || '').toLowerCase()
+            ) || 'Sertifikasi',
         };
       })
       .filter((t) => t.name && t.subject);
@@ -360,7 +365,7 @@ export default function TeachersPage() {
             onChange={(e) => setImportText(e.target.value)}
             disabled={importing}
             className="w-full rounded-lg border border-slate-300 bg-surface-bg p-3 font-mono text-xs text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
-            placeholder={'Budi Santoso, 198501012010011001, Matematika, ASN\nSiti Aminah, , Bahasa Indonesia, Non-ASN'}
+            placeholder={'Budi Santoso, 198501012010011001, Matematika, Sertifikasi\nSiti Aminah, , Bahasa Indonesia, Honorer'}
           />
           <div className="flex justify-end gap-2">
             <button
@@ -663,8 +668,11 @@ export default function TeachersPage() {
                   onChange={(e) => setForm({ ...form, employmentStatus: e.target.value })}
                   className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm text-content-main focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
                 >
-                  <option value="ASN">ASN</option>
-                  <option value="Non-ASN">Non-ASN</option>
+                  {EMPLOYMENT_STATUSES.map((status) => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
                 </select>
               </div>
 
