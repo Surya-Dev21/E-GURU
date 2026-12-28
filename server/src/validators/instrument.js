@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 export const indicatorSchema = z.object({
+  id: z.number().int().positive().optional(),
   name: z.string().min(1, 'Nama indikator wajib diisi'),
   rubric: z.record(z.string(), z.string()).refine((val) => val['1'] && val['2'] && val['3'] && val['4'], {
     message: 'Rubrik skor 1 sampai 4 wajib diisi lengkap',
@@ -9,6 +10,7 @@ export const indicatorSchema = z.object({
 });
 
 export const aspectSchema = z.object({
+  id: z.number().int().positive().optional(),
   name: z.string().min(1, 'Nama aspek wajib diisi'),
   weight: z.number().int().min(1, 'Bobot minimal 1%').max(100, 'Bobot maksimal 100%'),
   sortOrder: z.number().int().optional(),

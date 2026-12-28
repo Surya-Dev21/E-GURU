@@ -188,13 +188,50 @@ describe('API Integration & Security Tests', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     expect(listRes.body.instruments.filter((i) => i.status === 'active')).toHaveLength(1);
 
-    // Editing a used instrument creates a new draft version and leaves the original intact
+    // Editing an instrument used in a period updates the same record without creating a new version
+    const before = listRes.body.instruments.find((i) => i.id === activePeriod.instrumentId);
+    const countBefore = listRes.body.instruments.length;
     const usedUpdateRes = await request(app)
       .put(`/api/v1/instruments/${activePeriod.instrumentId}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ ...payload, name: 'Instrumen Penilaian Kinerja Guru Standar v1' });
-    expect(usedUpdateRes.status).toBe(201);
-    expect(usedUpdateRes.body.instrument.status).toBe('draft');
+      .send({ ...payload, name: 'Instrumen Penilaian Kinerja Guru' });
+    expect(usedUpdateRes.status).toBe(200);
+    expect(usedUpdateRes.body.instrument.id).toBe(activePeriod.instrumentId);
+    expect(usedUpdateRes.body.instrument.status).toBe(before.status);
+
+    const listAfter = await request(app)
+      .get('/api/v1/instruments')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listAfter.body.instruments).toHaveLength(countBefore);
+    expect(listAfter.body.instruments.some((i) => i.name === 'Instrumen Penilaian Kinerja Guru')).toBe(true);
+
+    // Editing with existing aspect/indicator IDs keeps the same child records
+    const updatedAspect = usedUpdateRes.body.instrument.aspects[0];
+    const updatedIndicator = updatedAspect.indicators[0];
+    const editAgainRes = await request(app)
+      .put(`/api/v1/instruments/${activePeriod.instrumentId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        ...payload,
+        name: 'Instrumen Penilaian Kinerja Guru',
+        aspects: [
+          {
+            id: updatedAspect.id,
+            name: 'Aspek Uji Diubah',
+            weight: 100,
+            indicators: [
+              {
+                id: updatedIndicator.id,
+                name: 'Indikator Uji Diubah',
+                rubric: { 1: 'Kurang', 2: 'Cukup', 3: 'Baik', 4: 'Sangat Baik' },
+              },
+            ],
+          },
+        ],
+      });
+    expect(editAgainRes.status).toBe(200);
+    expect(editAgainRes.body.instrument.aspects[0].id).toBe(updatedAspect.id);
+    expect(editAgainRes.body.instrument.aspects[0].indicators[0].id).toBe(updatedIndicator.id);
 
     // Create another draft and delete it
     const secondDraftRes = await request(app)

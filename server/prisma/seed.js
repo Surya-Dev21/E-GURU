@@ -108,8 +108,7 @@ async function main() {
   // Default Instrument with Aspects & Indicators
   const instrument = await prisma.instrument.create({
     data: {
-      name: 'Instrumen Penilaian Kinerja Guru Standar v1',
-      version: 1,
+      name: 'Instrumen Penilaian Kinerja Guru',
       status: 'active',
       predicateThresholds: {
         sangatBaik: 87.50,

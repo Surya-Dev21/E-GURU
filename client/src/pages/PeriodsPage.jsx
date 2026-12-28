@@ -428,7 +428,6 @@ export default function PeriodsPage() {
                       <FileSpreadsheet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>
                         Instrumen: <strong className="font-medium text-content-main">{p.instrument?.name || '—'}</strong>
-                        {p.instrument?.version ? ` (v${p.instrument.version})` : ''}
                       </span>
                     </p>
                   </div>
@@ -562,7 +561,7 @@ export default function PeriodsPage() {
                   <option value="">Pilih instrumen...</option>
                   {instruments.map((i) => (
                     <option key={i.id} value={i.id}>
-                      {i.name} (v{i.version})
+                      {i.name}
                     </option>
                   ))}
                 </select>

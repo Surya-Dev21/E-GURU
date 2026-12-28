@@ -1,8 +1,27 @@
 import prisma from '../config/db.js';
 import { logAudit } from '../services/auditService.js';
 
+const DEFAULT_INSTRUMENT_NAME = 'Instrumen Penilaian Kinerja Guru';
+const legacyDefaultNamePattern = /^Instrumen Penilaian Kinerja Guru(?: Standar v\d+)?(?: \(v\d+\))?$/i;
+let namesNormalized = false;
+
+export async function normalizeLegacyInstrumentNames() {
+  if (namesNormalized) return;
+  const rows = await prisma.instrument.findMany({ select: { id: true, name: true } });
+  for (const row of rows) {
+    if (row.name !== DEFAULT_INSTRUMENT_NAME && legacyDefaultNamePattern.test(row.name)) {
+      await prisma.instrument.update({
+        where: { id: row.id },
+        data: { name: DEFAULT_INSTRUMENT_NAME },
+      });
+    }
+  }
+  namesNormalized = true;
+}
+
 export async function getInstruments(req, res, next) {
   try {
+    await normalizeLegacyInstrumentNames();
     const instruments = await prisma.instrument.findMany({
       include: {
         aspects: {
@@ -28,7 +47,6 @@ export async function createInstrument(req, res, next) {
     const instrument = await prisma.instrument.create({
       data: {
         name,
-        version: 1,
         status: 'draft',
         predicateThresholds: predicateThresholds || { sangatBaik: 87.50, baik: 62.50, cukup: 37.50 },
         aspects: {
@@ -67,99 +85,103 @@ export async function updateInstrument(req, res, next) {
     const id = Number(req.params.id);
     const { name, predicateThresholds, aspects } = req.body;
 
-    const existing = await prisma.instrument.findUnique({ where: { id } });
+    const existing = await prisma.instrument.findUnique({
+      where: { id },
+      include: { aspects: { include: { indicators: true } } },
+    });
     if (!existing) {
       return res.status(404).json({
         error: { code: 'NOT_FOUND', message: 'Instrumen tidak ditemukan.' },
       });
     }
 
-    // Check if instrument is used in any period
-    const usedCount = await prisma.period.count({ where: { instrumentId: id } });
+    const existingAspectIds = new Set(existing.aspects.map((asp) => asp.id));
+    const existingIndicatorIds = new Set(
+      existing.aspects.flatMap((asp) => asp.indicators.map((ind) => ind.id))
+    );
+    for (const asp of aspects) {
+      if (asp.id && !existingAspectIds.has(asp.id)) {
+        return res.status(400).json({
+          error: { code: 'INVALID_ASPECT_ID', message: 'Aspek tidak termasuk dalam instrumen ini.' },
+        });
+      }
+      for (const ind of asp.indicators) {
+        if (ind.id && !existingIndicatorIds.has(ind.id)) {
+          return res.status(400).json({
+            error: { code: 'INVALID_INDICATOR_ID', message: 'Indikator tidak termasuk dalam instrumen ini.' },
+          });
+        }
+      }
+    }
 
-    if (usedCount > 0) {
-      // Per rule: "Instrumen yang sudah dipakai tidak bisa diubah, buat versi baru."
-      const baseName = existing.name.split(' (v')[0];
-      const latestVersion = await prisma.instrument.aggregate({
-        _max: { version: true },
-        where: { name: { startsWith: baseName } },
-      });
-      const newVersion = (latestVersion._max.version || existing.version) + 1;
-
-      const newInstrument = await prisma.instrument.create({
+    const instrument = await prisma.$transaction(async (tx) => {
+      await tx.instrument.update({
+        where: { id },
         data: {
-          name: `${baseName} (v${newVersion})`,
-          version: newVersion,
-          status: 'draft',
+          name,
           predicateThresholds: predicateThresholds || existing.predicateThresholds,
-          aspects: {
-            create: aspects.map((asp, idx) => ({
-              name: asp.name,
-              weight: asp.weight,
-              sortOrder: asp.sortOrder || idx + 1,
-              indicators: {
-                create: asp.indicators.map((ind, indIdx) => ({
-                  name: ind.name,
-                  rubric: ind.rubric,
-                  sortOrder: ind.sortOrder || indIdx + 1,
-                })),
-              },
-            })),
-          },
         },
+      });
+
+      const keptAspectIds = new Set();
+      const keptIndicatorIds = new Set();
+
+      for (const [idx, asp] of aspects.entries()) {
+        const aspectData = {
+          name: asp.name,
+          weight: asp.weight,
+          sortOrder: asp.sortOrder || idx + 1,
+        };
+        let aspectId = asp.id;
+        if (aspectId) {
+          await tx.aspect.update({ where: { id: aspectId }, data: aspectData });
+        } else {
+          const created = await tx.aspect.create({
+            data: { ...aspectData, instrumentId: id },
+          });
+          aspectId = created.id;
+        }
+        keptAspectIds.add(aspectId);
+
+        for (const [indIdx, ind] of asp.indicators.entries()) {
+          const indicatorData = {
+            name: ind.name,
+            rubric: ind.rubric,
+            sortOrder: ind.sortOrder || indIdx + 1,
+            aspectId,
+          };
+          if (ind.id) {
+            await tx.indicator.update({ where: { id: ind.id }, data: indicatorData });
+            keptIndicatorIds.add(ind.id);
+          } else {
+            const created = await tx.indicator.create({ data: indicatorData });
+            keptIndicatorIds.add(created.id);
+          }
+        }
+      }
+
+      const removedIndicatorIds = [...existingIndicatorIds].filter((indId) => !keptIndicatorIds.has(indId));
+      if (removedIndicatorIds.length > 0) {
+        await tx.assessmentScore.deleteMany({ where: { indicatorId: { in: removedIndicatorIds } } });
+        await tx.indicator.deleteMany({ where: { id: { in: removedIndicatorIds } } });
+      }
+
+      const removedAspectIds = [...existingAspectIds].filter((aspId) => !keptAspectIds.has(aspId));
+      if (removedAspectIds.length > 0) {
+        await tx.assessmentAspectNote.deleteMany({ where: { aspectId: { in: removedAspectIds } } });
+        await tx.aspect.deleteMany({ where: { id: { in: removedAspectIds } } });
+      }
+
+      return tx.instrument.findUnique({
+        where: { id },
         include: {
-          aspects: { include: { indicators: true } },
+          aspects: {
+            include: { indicators: { orderBy: { sortOrder: 'asc' } } },
+            orderBy: { sortOrder: 'asc' },
+          },
           _count: { select: { periods: true } },
         },
       });
-
-      await logAudit({
-        userId: req.user.id,
-        action: 'CREATE_NEW_VERSION',
-        subjectType: 'Instrument',
-        subjectId: newInstrument.id,
-        reason: `Instrumen lama ID ${id} sudah dipakai, dibuat versi baru v${newVersion}`,
-      });
-
-      return res.status(201).json({
-        instrument: newInstrument,
-        message: `Instrumen lama sudah dipakai di ${usedCount} periode, sehingga dibuat versi baru v${newVersion} (Draf). Klik tombol Aktifkan untuk menggunakannya pada periode baru.`,
-      });
-    }
-
-    // If not used, update directly while preserving current status
-    await prisma.indicator.deleteMany({
-      where: { aspect: { instrumentId: id } },
-    });
-    await prisma.aspect.deleteMany({
-      where: { instrumentId: id },
-    });
-
-    const instrument = await prisma.instrument.update({
-      where: { id },
-      data: {
-        name,
-        status: existing.status,
-        predicateThresholds: predicateThresholds || { sangatBaik: 87.50, baik: 62.50, cukup: 37.50 },
-        aspects: {
-          create: aspects.map((asp, idx) => ({
-            name: asp.name,
-            weight: asp.weight,
-            sortOrder: asp.sortOrder || idx + 1,
-            indicators: {
-              create: asp.indicators.map((ind, indIdx) => ({
-                name: ind.name,
-                rubric: ind.rubric,
-                sortOrder: ind.sortOrder || indIdx + 1,
-              })),
-            },
-          })),
-        },
-      },
-      include: {
-        aspects: { include: { indicators: true } },
-        _count: { select: { periods: true } },
-      },
     });
 
     await logAudit({

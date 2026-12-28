@@ -1,10 +1,12 @@
 import prisma from '../config/db.js';
 import { logAudit } from '../services/auditService.js';
+import { normalizeLegacyInstrumentNames } from './instrumentController.js';
 
 export async function getPeriods(req, res, next) {
   try {
+    await normalizeLegacyInstrumentNames();
     const periods = await prisma.period.findMany({
-      include: { instrument: { select: { id: true, name: true, version: true } } },
+      include: { instrument: { select: { id: true, name: true } } },
       orderBy: { createdAt: 'desc' },
     });
     res.json({ periods });

@@ -55,18 +55,6 @@ describe('Score Calculator Service', () => {
   it('handles exact boundary thresholds correctly', () => {
     // 87.50 -> Sangat Baik
     // We can construct scores or mock weights.
-    // Let's test boundary thresholds with a custom score map if needed.
-    const customInstrument = {
-      predicateThresholds: { sangatBaik: 87.50, baik: 62.50, cukup: 37.50 },
-      aspects: [
-        {
-          id: 1,
-          name: 'Aspek 1',
-          weight: 100,
-          indicators: [{ id: 1 }], // max 4 points -> score 3.5 out of 4 -> 87.50%
-        },
-      ],
-    };
     // Let's test score 3 -> 75 (Baik), score 4 -> 100 (Sangat Baik).
     const r2 = calculateScores({
       predicateThresholds: { sangatBaik: 87.50, baik: 62.50, cukup: 37.50 },

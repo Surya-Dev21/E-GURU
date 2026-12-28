@@ -211,12 +211,6 @@ export default function InstrumentsPage() {
       return;
     }
 
-    // Confirm before saving a used instrument (will create a new version)
-    if (selectedInstrument && (selectedInstrument._count?.periods || 0) > 0) {
-      setStatusAction({ type: 'new-version', instrument: selectedInstrument });
-      return;
-    }
-
     await performSave();
   };
 
@@ -232,10 +226,12 @@ export default function InstrumentsPage() {
           cukup: Number(form.predicateThresholds.cukup),
         },
         aspects: form.aspects.map((a, idx) => ({
+          id: a.id,
           name: a.name,
           weight: Number(a.weight),
           sortOrder: idx + 1,
           indicators: a.indicators.map((ind, indIdx) => ({
+            id: ind.id,
             name: ind.name,
             rubric: ind.rubric,
             sortOrder: indIdx + 1,
@@ -244,14 +240,9 @@ export default function InstrumentsPage() {
       };
 
       if (selectedId) {
-        const res = await api.put(`/instruments/${selectedId}`, payload);
-        const msg =
-          res.data.message ||
-          (res.status === 201
-            ? 'Versi instrumen baru berhasil dibuat (Draf).'
-            : 'Instrumen berhasil diperbarui.');
-        showToast('success', msg);
-        load(res.data.instrument?.id || selectedId);
+        await api.put(`/instruments/${selectedId}`, payload);
+        showToast('success', 'Instrumen berhasil diperbarui.');
+        load(selectedId);
       } else {
         const res = await api.post('/instruments', payload);
         showToast('success', 'Instrumen baru berhasil dibuat (Draf). Aktifkan bila siap dipakai.');
@@ -267,7 +258,7 @@ export default function InstrumentsPage() {
   };
 
   const handleStatusAction = async () => {
-    if (!statusAction || statusAction.type === 'new-version') return;
+    if (!statusAction) return;
     const { type, instrument } = statusAction;
     setStatusSubmitting(true);
     try {
@@ -405,7 +396,7 @@ export default function InstrumentsPage() {
               {!selectedId && <option value="">— Mode Buat Instrumen Baru —</option>}
               {instruments.map((i) => (
                 <option key={i.id} value={i.id}>
-                  {i.name} (v{i.version}) — {i.status}
+                  {i.name} — {i.status}
                 </option>
               ))}
             </select>
@@ -413,9 +404,6 @@ export default function InstrumentsPage() {
 
           {selectedInstrument ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md border border-surface-border bg-surface-bg px-2.5 py-1 text-xs font-semibold text-content-muted">
-                Versi {selectedInstrument.version}
-              </span>
               <span
                 className={`rounded-full border px-2.5 py-1 text-xs font-semibold capitalize ${
                   STATUS_BADGE[selectedInstrument.status] || STATUS_BADGE.archived
@@ -466,10 +454,9 @@ export default function InstrumentsPage() {
             </span>
           )}
           {selectedInstrument && (selectedInstrument._count?.periods || 0) > 0 && (
-            <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-              Instrumen ini sudah dipakai di {selectedInstrument._count.periods} periode. Perubahan aspek/indikator
-              tidak akan menimpa instrumen lama; sistem akan membuat <strong>versi baru berstatus Draf</strong>.
-              Periode yang sudah berjalan tetap aman. Aktifkan versi baru hanya jika ingin dipakai pada periode baru.
+            <p className="mt-3 text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+              Instrumen ini sudah dipakai di {selectedInstrument._count.periods} periode. Perubahan akan langsung
+              diterapkan pada instrumen ini. Laporan penilaian final yang sudah ada tetap memakai data snapshot.
             </p>
           )}
         </div>
@@ -495,7 +482,7 @@ export default function InstrumentsPage() {
             id="instrument-name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder="Contoh: Instrumen Penilaian Kinerja Guru 2026"
+            placeholder="Contoh: Instrumen Penilaian Kinerja Guru"
             className="min-h-[44px] w-full rounded-lg border border-slate-300 bg-surface px-3.5 text-sm text-content-main placeholder:text-content-muted focus:border-primary-hover focus:outline-none focus:ring-2 focus:ring-primary-hover/15"
           />
         </div>
@@ -745,20 +732,16 @@ export default function InstrumentsPage() {
             ? 'Aktifkan Instrumen'
             : statusAction?.type === 'archive'
             ? 'Arsipkan Instrumen'
-            : statusAction?.type === 'delete'
-            ? 'Hapus Instrumen Draf'
-            : 'Simpan sebagai Versi Baru'
+            : 'Hapus Instrumen Draf'
         }
         message={
           statusAction?.type === 'activate'
             ? `Aktifkan "${statusAction.instrument?.name}"? Instrumen aktif lain akan otomatis diarsipkan. Periode yang sudah berjalan tetap memakai instrumen lamanya.`
             : statusAction?.type === 'archive'
             ? `Arsipkan "${statusAction.instrument?.name}"? Instrumen arsip tidak bisa dipilih untuk periode baru, tetapi data periode lama tetap aman.`
-            : statusAction?.type === 'delete'
-            ? `Hapus draf "${statusAction.instrument?.name}"? Tindakan ini tidak dapat dibatalkan.`
-            : `Instrumen "${statusAction?.instrument?.name}" sudah dipakai di periode. Sistem akan membuat versi baru berstatus Draf (data lama aman). Lanjutkan?`
+            : `Hapus draf "${statusAction?.instrument?.name}"? Tindakan ini tidak dapat dibatalkan.`
         }
-        variant={statusAction?.type === 'delete' ? 'danger' : statusAction?.type === 'new-version' ? 'warning' : 'info'}
+        variant={statusAction?.type === 'delete' ? 'danger' : 'info'}
         confirmText={
           statusSubmitting
             ? 'Memproses...'
@@ -766,20 +749,11 @@ export default function InstrumentsPage() {
             ? 'Aktifkan'
             : statusAction?.type === 'archive'
             ? 'Arsipkan'
-            : statusAction?.type === 'delete'
-            ? 'Hapus'
-            : 'Buat Versi Baru'
+            : 'Hapus'
         }
         cancelText="Batal"
         showCancel
-        onConfirm={async () => {
-          if (statusAction?.type === 'new-version') {
-            setStatusAction(null);
-            await performSave();
-            return;
-          }
-          await handleStatusAction();
-        }}
+        onConfirm={handleStatusAction}
       />
     </div>
   );
